@@ -113,12 +113,16 @@ class QmlSmoke(unittest.TestCase):
         wb = model.Workbench(p)
         board = bridge.Board(wb)
         import audio, trainer
-        tview = bridge.TrainerView(audio.Listener(check=False), trainer.Trainer(a.ChatStore(tempfile.mktemp())))
+        import scales
+        tr_ = trainer.Trainer(a.ChatStore(tempfile.mktemp()))
+        tview = bridge.TrainerView(audio.Listener(check=False), tr_)
+        tview.scales = scales.Scales(tr_, scales.Metronome(play=False))
+        sview = bridge.ScalesView(tview.scales, tview)
         eng, warnings = QQmlApplicationEngine(), []
         eng.warnings.connect(lambda ws: warnings.extend(w.toString() for w in ws))
         ctx = eng.rootContext()
         for n, o in (("T", theme.qml_tokens()), ("R", __import__("art").load_manifest(theme.render_dir + "/manifest.json")), ("board", board), ("slotChat", bridge.ChatView(hub, wb)),
-                     ("globalChat", bridge.ChatView(hub, wb, True)), ("pedal", p), ("trainer", tview)):
+                     ("globalChat", bridge.ChatView(hub, wb, True)), ("pedal", p), ("trainer", tview), ("scalesView", sview)):
             ctx.setContextProperty(n, o)
         eng.load(QUrl.fromLocalFile(str(gp200_app.QML)))
         self.assertTrue(eng.rootObjects())

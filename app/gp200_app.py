@@ -13,9 +13,10 @@ from PyQt6.QtQuickControls2 import QQuickStyle  # noqa: E402
 import art  # noqa: E402
 import theme  # noqa: E402
 from audio import Listener
-from bridge import Board, ChatView, TrainerView  # noqa: E402
+from bridge import Board, ChatView, ScalesView, TrainerView  # noqa: E402
 from chat import ChatHub  # noqa: E402
 from model import Pedal, Workbench, g  # noqa: E402
+from scales import Metronome, Scales
 from trainer import Trainer  # noqa: E402
 
 QML = Path(__file__).resolve().parent / "qml" / "Main.qml"
@@ -24,7 +25,7 @@ QML = Path(__file__).resolve().parent / "qml" / "Main.qml"
 class Shell:
     """Owns the model objects and the engine; wiring only (what 003's MainWindow did)."""
 
-    def __init__(self, app, pedal=None, hub=None, listener=None, trainer=None):
+    def __init__(self, app, pedal=None, hub=None, listener=None, trainer=None, metro=None):
         theme.apply(app.platformName())
         QQuickStyle.setStyle("Basic")
         self.pedal = pedal or Pedal()
@@ -34,16 +35,21 @@ class Shell:
         self.slot_chat, self.global_chat = ChatView(self.hub, self.wb), ChatView(self.hub, self.wb, True)
         self.hub.wrote_slots.connect(self._wrote)
         self.listener = listener or Listener()
-        self.trainer = TrainerView(self.listener, trainer or Trainer())
+        t = trainer or Trainer()
+        self.trainer = TrainerView(self.listener, t)
+        self.scales = Scales(t, metro or Metronome())  # the Metronome creates its QSoundEffects only when a metronome run starts
+        self.trainer.scales = self.scales
+        self.scales_view = ScalesView(self.scales, self.trainer)
         self.engine = QQmlApplicationEngine()
         ctx = self.engine.rootContext()
         for name, obj in (("T", theme.qml_tokens()), ("R", art.load_manifest(theme.render_dir + "/manifest.json")), ("board", self.board), ("slotChat", self.slot_chat),
-                          ("globalChat", self.global_chat), ("pedal", self.pedal), ("trainer", self.trainer)):
+                          ("globalChat", self.global_chat), ("pedal", self.pedal), ("trainer", self.trainer), ("scalesView", self.scales_view)):
             ctx.setContextProperty(name, obj)
         self.engine.warnings.connect(lambda ws: [print(w.toString(), file=sys.stderr) for w in ws])
         self.engine.load(QUrl.fromLocalFile(str(QML)))
         app.aboutToQuit.connect(self.pedal.stop)
         app.aboutToQuit.connect(self.listener.stop)
+        app.aboutToQuit.connect(self.scales.stop)
         self.board.rescan()
 
     def _wrote(self, slots):

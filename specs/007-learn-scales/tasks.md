@@ -30,31 +30,31 @@ Shots: offscreen, fake listener (`Listener.feed`) with synthetic audio, into `sp
   note shows no flips, needle smooth, La 2 ±3 c vs a tuner, new pluck switches ≲ 100 ms.
 
 ## Phase B — Escalas
-- [ ] B1 **Scale logic** — `app/scales.py` (pure: `SCALES`, names, `spell`, `box`, `run_seq`,
+- [x] B1 **Scale logic** — `app/scales.py` (pure: `SCALES`, names, `spell`, `box`, `run_seq`,
   `connect_seq`, `judge_seq`, `timing`, `degree_pcs`, `span`, `shared`, `escalas_progress`; `spell` takes the
   picked spelling, D2), `tests/test_scales.py`. Done: all spec test tables pass (Am pentatonic boxes 1–5,
   C major box 1, spellings incl. Solb/Fa# mayor, shared notes of Am pentatonic boxes 2/3).
-- [ ] B2 **Store** — `app/trainer.py` `_valid` + `app/scales.py` validation of `scales`. Done: 006 fixture
+- [x] B2 **Store** — `app/trainer.py` `_valid` + `app/scales.py` validation of `scales`. Done: 006 fixture
   loads untouched, good fixture round-trips (incl. `flat`, `lat_ms` 0..600, `lat_dev`), malformed `scales` → `.bad`.
-- [ ] B3 **Tick sounds** — `tools/make_tick.py` (stdlib `wave`, ~15 ms decaying sine burst, 2 kHz tock
+- [x] B3 **Tick sounds** — `tools/make_tick.py` (stdlib `wave`, ~15 ms decaying sine burst, 2 kHz tock
   accent / 1.5 kHz tick, 48 kHz mono 16-bit), commit `app/assets/tick.wav`, `tock.wav`. Done: files
   < 4 kB each, script reproduces them byte-identically.
-- [ ] B4 **Constitution** — `constitution.md` Audio rule output sentence (only after user OK of this spec).
+- [x] B4 **Constitution** — `constitution.md` Audio rule output sentence (only after user OK of this spec).
   Done: wording as in spec "Constitution change".
-- [ ] B5 **Metronome** — `app/scales.py` `Metronome` (QSoundEffect, PreciseTimer on an absolute grid,
+- [x] B5 **Metronome** — `app/scales.py` `Metronome` (QSoundEffect, PreciseTimer on an absolute grid,
   count-in, accent on beat 1, `beat` signal, stop). The `beat` signal drives the click; the beat *light* is
   delayed by the calibrated `lat_ms` (a second single-shot timer per beat, `QTimer.singleShot(lat_ms)`; 0 while
   uncalibrated and in the calibration run, where the light is the plain grid) so it lines up with the click heard on the headset. Done: unit test with a fake clock: beat times drift
   < 1 ms over 200 beats; light events fire `lat_ms` after the click events (0 → together); stop() leaves no timer; load failure sets the "Sin sonido de metrónomo" error.
-- [ ] B6 **Scales model** — `app/scales.py` `Scales(QObject)`: four exercises, calibration (8 beats,
+- [x] B6 **Scales model** — `app/scales.py` `Scales(QObject)`: four exercises, calibration (8 beats,
   median → `lat_ms` + `lat_dev`; required before the first metronome run and after a default-output change;
   `recalibrate()` slot; rejected if < 6 onsets or spread > 60 ms, D4), counters, store writes via the trainer's `data`/`_save`. Done: tests drive each
   exercise with `on_played(midi, cents, lag, now)` (order, repeat ignored, early/late, degree any
   octave, connect wrap) and check the stored `scales` block.
-- [ ] B7 **ScalesView** (`beat` property = the delayed light, not the click) — `app/bridge.py`, `app/gp200_app.py` (create + context `scalesView`, stop
+- [x] B7 **ScalesView** (`beat` property = the delayed light, not the click) — `app/bridge.py`, `app/gp200_app.py` (create + context `scalesView`, stop
   metronome on quit; route `played` by shown page). Done: `tests/test_bridge.py` marks/lane for a fixed
   state.
-- [ ] B8 **Scales page** — `app/qml/ScalesPage.qml`, `ScalesStrip.qml`, `TimingLane.qml`, `KeyPicker.qml` (12 rows, black keys
+- [x] B8 **Scales page** — `app/qml/ScalesPage.qml`, `ScalesStrip.qml`, `TimingLane.qml`, `KeyPicker.qml` (12 rows, black keys
   split in two clickable spellings); `Neck.qml` mark kinds + box band/bracket/label, neighbour outline,
   shared double ring, small out-of-box dots, band slide on step; box `Seg` progress marks; `TrainerPage.qml` routes lesson "scales". Done: S1, S1b, S1c, S2–S10 shots; keys from the
   design work; Main.qml loads with no warnings.

@@ -4,6 +4,7 @@ import copy
 from PyQt6.QtCore import QObject, QVariant, pyqtProperty, pyqtSignal, pyqtSlot
 
 import audio
+import scales as sc
 import trainer as tr
 from art import art_for, cable_path, unit_key
 from chat import system_prompt
@@ -333,7 +334,7 @@ class ChatView(QObject):
 
 LESSONS = (("neck", "Mástil"), ("scales", "Escalas"), ("chords", "Acordes"), ("tech", "Técnicas"), ("ear", "Oído"), ("compose", "Componer"))
 OPEN = ("neck", "scales")  # stations drawn open on the map
-PAGES = ("neck",)  # lessons that have a page so far (spec 007 phase B adds "scales")
+PAGES = ("neck", "scales")  # lessons that have a page
 
 
 class TrainerView(QObject):
@@ -345,7 +346,7 @@ class TrainerView(QObject):
         super().__init__()
         self.l, self.t = listener, trainer
         self._progress, self._readout, self._fb, self._help = False, {}, {"kind": "", "text": ""}, self.HELP
-        self._lesson, self._judged, self.filter = "", False, audio.ReadoutFilter()
+        self._lesson, self._judged, self.filter, self.scales = "", False, audio.ReadoutFilter(), None  # scales: set by the Shell (spec 007 B)
         listener.stateChanged.connect(self._state)
         listener.frame.connect(self._frame)
         listener.played.connect(self._played)
@@ -376,6 +377,8 @@ class TrainerView(QObject):
 
     def _played(self, midi, cents, lag):
         self._judged = False
+        if self._lesson == "scales" and self.scales:  # Scales emits `judged`; ScalesView holds the dial
+            return self.scales.on_played(midi, cents, lag)
         self.t.on_played(midi, cents, lag)
         if self._judged:  # right or wrong: the dial keeps the judged note for 500 ms
             self._show(self.filter.hold(midi, self.l.t))
@@ -414,6 +417,8 @@ class TrainerView(QObject):
     def back(self):
         if self._lesson:
             self.t.stop()
+            if self.scales:
+                self.scales.stop()
             self._lesson, self._progress = "", False
             self.lessonChanged.emit()
             self.changed.emit()
@@ -546,3 +551,235 @@ class TrainerView(QObject):
     @pyqtSlot(bool)
     def setListening(self, on):
         self.l.start() if on else self.l.stop()
+        if not on and self.scales:
+            self.scales.stop()  # metronome and run end with the tab / window
+
+
+LANE_MS = 200  # = theme lane_ms
+KEY_ROWS = [[{"label": n, "pc": pc, "flat": fl} for n, fl in ((a, False), (b, True))] if a != b else [{"label": a, "pc": pc, "flat": False}]
+            for pc, (a, b) in enumerate((("Do", "Do"), ("Do#", "Reb"), ("Re", "Re"), ("Re#", "Mib"), ("Mi", "Mi"), ("Fa", "Fa"), ("Fa#", "Solb"),
+                                         ("Sol", "Sol"), ("Sol#", "Lab"), ("La", "La"), ("La#", "Sib"), ("Si", "Si")))]
+
+
+class ScalesView(QObject):
+    """Spec 007 phase B: QML adapter over `scales.Scales` (context `scalesView`). View state only; neck marks are derived here from the pure logic."""
+    changed = pyqtSignal()
+
+    def __init__(self, scales, tview):
+        super().__init__()
+        self.s, self.tv = scales, tview
+        scales.changed.connect(self.changed)
+        scales.judged.connect(lambda m: tview._show(tview.filter.hold(m, tview.l.t)))
+        tview.changed.connect(self.changed)
+
+    # ---- settings
+    @pyqtProperty("QVariantList", constant=True)
+    def keyRows(self): return KEY_ROWS
+
+    @pyqtProperty("QVariantList", constant=True)
+    def scaleList(self): return [{"id": k, "name": v} for k, v in sc.NAMES.items()]
+
+    @pyqtProperty(int, notify=changed)
+    def root(self): return self.s.root
+
+    @pyqtProperty(bool, notify=changed)
+    def flat(self): return self.s.flat
+
+    @pyqtProperty(str, notify=changed)
+    def scale(self): return self.s.scale
+
+    @pyqtProperty(str, notify=changed)
+    def scaleName(self): return sc.NAMES[self.s.scale]
+
+    @pyqtProperty(str, notify=changed)
+    def keyName(self): return sc.spell(self.s.root, self.s.flat, self.s.scale)[0][0]
+
+    @pyqtProperty(int, notify=changed)
+    def box(self): return self.s.box
+
+    @pyqtProperty(int, notify=changed)
+    def boxCount(self): return sc.box_count(self.s.scale)
+
+    @pyqtProperty(str, notify=changed)
+    def view(self): return self.s.view
+
+    @pyqtProperty(int, notify=changed)
+    def exercise(self): return self.s.exercise
+
+    @pyqtProperty(int, notify=changed)
+    def bpm(self): return self.s.bpm
+
+    @pyqtProperty(int, notify=changed)
+    def sub(self): return self.s.sub
+
+    @pyqtProperty(bool, notify=changed)
+    def running(self): return self.s.running
+
+    @pyqtProperty(bool, notify=changed)
+    def calibrating(self): return self.s.calibrating
+
+    @pyqtProperty(bool, notify=changed)
+    def needsCalibration(self): return self.s.needs_calibration()
+
+    @pyqtProperty(int, notify=changed)
+    def latMs(self): return -1 if self.s.lat_ms is None else self.s.lat_ms
+
+    @pyqtProperty(str, notify=changed)
+    def calibMsg(self): return self.s.calib_msg
+
+    @pyqtProperty(str, notify=changed)
+    def error(self): return self.s.error or self.s.t.error
+
+    @pyqtProperty(bool, notify=changed)
+    def noAudio(self): return self.tv.audio == "error"
+
+    @pyqtProperty(int, notify=changed)
+    def lit(self):
+        """Beat light = the click delayed by lat_ms (Metronome.light); -1 = none."""
+        return self.s.lit
+
+    @pyqtProperty(str, constant=True)
+    def help(self): return sc.Scales.HELP
+
+    # ---- card
+    @pyqtProperty(str, notify=changed)
+    def title(self): return f"{self.keyName} {sc.SHORT[self.s.scale]}"
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def notes(self):
+        sp, dg = sc.spell(self.s.root, self.s.flat, self.s.scale), sc.degree_names(self.s.scale)
+        return [{"name": n, "letter": le, "deg": d, "root": i == 0} for i, ((n, le), d) in enumerate(zip(sp, dg))]
+
+    @pyqtProperty(str, notify=changed)
+    def stepText(self):
+        s = self.s
+        return f"{s.dq if s.exercise == 3 else s.i} / {sc.DEG_RUN if s.exercise == 3 else len(s.seq)}" if s.running and not s.calibrating else ""
+
+    @pyqtProperty(int, notify=changed)
+    def errors(self): return self.s.errors
+
+    @pyqtProperty("QVariantMap", notify=changed)
+    def question(self):
+        q = self.s.q
+        return {"deg": q["deg"], "in": f"en {self.keyName} {sc.SHORT[self.s.scale]}", "wait": self.s.wait} if q else {}
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def summaryText(self):
+        m = self.s.summary
+        if not m:
+            return []
+        out = [f"{m['done']} de {m['total']}", f"{m['errors']} fallos"]
+        if "ontime" in m:
+            out.append(f"a tiempo {m['ontime']} %")
+        if m.get("best"):
+            out.append(f"Mejor: {m['best']} BPM")
+        return out
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def boxMarks(self):
+        out = []
+        for k in range(1, self.boxCount + 1):
+            m, runs, clean = self.s.box_mark(k)
+            out.append({"mark": m, "tip": f"Caja {k}: {runs} vueltas, {clean} limpia"})
+        return out
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def lane(self):
+        return [{"ms": max(-LANE_MS, min(LANE_MS, o)), "kind": "ok" if sc.on_time(o) else "early" if o < 0 else "late"} for o in self.s.offsets]
+
+    # ---- neck
+    def _boxes(self):
+        s = self.s
+        if s.exercise == 3:
+            return None, None, ""
+        a = sc.box(s.root, s.scale, s.box)
+        if s.exercise == 4:
+            k, b = sc.partner(s.root, s.scale, s.box)
+        else:
+            k = s.box + 1 if s.box < self.boxCount else s.box - 1
+            b = sc.box(s.root, s.scale, k)
+        return a, b, k
+
+    @pyqtProperty("QVariantMap", notify=changed)
+    def boxInfo(self):
+        a, b, k = self._boxes()
+        if a is None:
+            return {}
+        (lo, hi), (nlo, nhi) = sc.span(a), sc.span(b)
+        return {"lo": lo, "hi": hi, "label": f"Caja {self.s.box}", "nlo": nlo, "nhi": nhi, "nlabel": f"caja {k}"}
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def marks(self):
+        s = self.s
+        a, b, _ = self._boxes()
+        if a is None:
+            return []
+        inbox = set(a) | (set(b) if s.exercise == 4 else set())
+        both = set(sc.shared(a, b))
+        sp, dg = sc.spell(s.root, s.flat, s.scale), sc.degree_names(s.scale)
+        label = {p: (sp[i][0] if s.view == "notes" else dg[i] if s.view == "degrees" else "") for i, p in enumerate(sc.pcs(s.root, s.scale))}
+        nxt = s.seq[s.i] if s.running and not s.calibrating and s.i < len(s.seq) else None
+        out = []
+        for st in range(1, 7):
+            for f in range(tr.FRETS + 1):
+                pc = tr.note_at(st, f) % 12
+                if pc not in label:
+                    continue
+                kind = "next" if (st, f) == nxt else ("root" if pc == s.root else "scale") if (st, f) in inbox else "out"
+                out.append({"s": st, "f": f, "kind": kind, "label": label[pc] if kind != "out" else "", "root": pc == s.root, "shared": (st, f) in both})
+        return out
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def targets(self):
+        s = self.s
+        out = [{"s": p[0], "f": p[1], "kind": "found", "notch": k or ""} for p, k in s.done]
+        return out + [{"s": st, "f": f, "kind": "ring"} for st, f in s.rings]
+
+    # ---- slots
+    @pyqtSlot(int, bool)
+    def setKey(self, pc, flat): self.s.setKey(pc, flat)
+
+    @pyqtSlot(str)
+    def setScale(self, v): self.s.setScale(v)
+
+    @pyqtSlot(int)
+    def setBox(self, k): self.s.setBox(k)
+
+    @pyqtSlot(int)
+    def stepBox(self, d): self.s.setBox(self.s.box + d)
+
+    @pyqtSlot(str)
+    def setView(self, v): self.s.setView(v)
+
+    @pyqtSlot()
+    def cycleView(self): self.s.setView(sc.VIEWS[(sc.VIEWS.index(self.s.view) + 1) % 3])
+
+    @pyqtSlot(int)
+    def setBpm(self, v): self.s.setBpm(v)
+
+    @pyqtSlot(int)
+    def nudgeBpm(self, d): self.s.setBpm(self.s.bpm + d)
+
+    @pyqtSlot(int)
+    def setSub(self, v): self.s.setSub(v)
+
+    @pyqtSlot(int)
+    def choose(self, ex): self.s.choose(ex)
+
+    @pyqtSlot()
+    def start(self):
+        if self.tv.audio != "error":
+            self.s.start()
+
+    @pyqtSlot()
+    def stop(self): self.s.stop()
+
+    @pyqtSlot()
+    def recalibrate(self): self.s.recalibrate()
+
+    @pyqtSlot(int, int)
+    def boxHere(self, st, f):
+        """Context menu: set the box that contains this position (the first one found, lowest number)."""
+        for k in range(1, self.boxCount + 1):
+            if (st, f) in sc.box(self.s.root, self.s.scale, k):
+                return self.s.setBox(k)

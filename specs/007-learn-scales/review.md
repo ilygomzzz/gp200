@@ -1,65 +1,52 @@
-CHANGES
+APPROVED
 
-# 007 Phase A review, round 2 (Mástil, readout, lesson map)
+# Review 007-learn-scales, phase B (Escalas, B1-B8), round 2
 
-Scope: phase A only (A1–A8). A9 (guitar), docs (D1), phase B and phase C are not judged.
-Round 2 re-checks every round-1 finding against the code and the regenerated shots, plus the implementer's extras.
-
-Checks run this round:
-- `python3 -m unittest discover tests`: Ran 93 tests, OK.
-- Code: `app/audio.py`, `tests/test_audio.py`, `app/qml/Neck.qml`, `app/qml/TrainerPage.qml`, `app/qml/Readout.qml`, `app/qml/LessonMap.qml`, `app/qml/LessonNode.qml`, `app/bridge.py`, `app/theme.py`.
-- Shots viewed: N1, N2, N3, R1, R2, R3, L2 (all regenerated 11:10–11:12). L1 was regenerated but its code path is unchanged apart from the Continuar button, so it was only timestamp-checked.
+Reviewer: gp200 app reviewer. Scope: phase B only. B9 (hardware) is pending by design and is not judged. Phase A was accepted and committed as 538b65d.
 
 ## Verdict
 
-CHANGES. Round-1 findings 1–6 are fixed. One new blocking problem: in the regenerated shots the Mástil strip is no longer at the top. It sits about 110 px lower in N2, R2 and R3 than in N1, leaving a blank band above it. This contradicts "the strip stays pinned at the top". The cause is not confirmed; see item A below.
+APPROVED for B1-B8. Round 1 failure F1 (7-note boxes not sharing notes) is fixed and verified. The metronome, calibration and trainer.json rules are covered by tests and checked against the code. Items marked "suggestion" do not block. B9 hardware (real PreciseTimer latency, real calibration) remains open.
 
-## Round-1 findings
+## Round 2 re-checks
 
-| # | Finding | Status | Evidence |
-|---|---|---|---|
-| 1 | Switch time below the 60 ms floor; test bound loosened | fixed | `app/audio.py:109` `STABLE_HOPS = 4`; `tests/test_audio.py:127` `0.06 <= dt <= 0.11`. Measured switch at 64 ms |
-| 2 | Hysteresis 0.65 lets the name lag past the nearest note | fixed | `app/audio.py:130` `< 0.55` with the clamp comment; `tests/test_audio.py` `test_name_never_sticks_past_the_nearest_note` (+60 c shows 41, cents never reach 50) passes |
-| 3 | Infinite opacity loop on the asked dot | not verified as removed | `app/qml/Neck.qml:134` still has `running: T.motion && p.kind === "dot"; loops: Animation.Infinite`. See item B |
-| 4 | N3 asked dot not highlighted | fixed (by exercise change) | shots/N3-wrong.png now uses exercise 3 ("Toca el punto"). The asked dot (4ª, traste 9) is drawn accent with a ring-free centre; the three `danger` rings sit on the played C# positions. The implementer's explanation holds: exercise 1 has no dot target. The underline under the note is absent because exercise 3 asks a position, not a note name; this is correct for that exercise |
-| 5 | N1 stale ("0" label) and idle card | fixed | shots/N1-neck.png (11:12) shows "Toca Si en la 4ª cuerda", the large note, the dial on the right, no rail, no "0" label |
-| 6 | Loose literals in LessonNode | fixed | grep: no `pixelSize: <digit>` and no `+ 24` in `app/qml/LessonNode.qml` / `LessonMap.qml`; no `#rrggbb` in `app/qml/*.qml` |
+| Item | Result | Evidence |
+|---|---|---|
+| F1 fix: neighbour boxes share notes | pass | Probe over 12 roots x 11 scales x all boxes: 0 cases where box k and partner(k) share no position (includes wrap from last box to box 1 up an octave). `tests/test_trainer_scales.py:101` `test_consecutive_boxes_share_notes` covers the same rule. Suite: 120 OK. |
+| Fixed frame, boxes past fret 24 cut | pass | Probe: every box position in 0..24, no duplicates, every note in its scale (blues allows b5). Minimum box size is 10 positions. |
+| Partial top boxes acceptable under D1? | acceptable | Cut boxes are 10-17 positions (26 of the 672 non-blues 7-note boxes in the probe; the rest are full 18). They keep the pitch-walk shape and the shared notes with their neighbour. Spec D1 says an out-of-neck partner stays as is past fret 24; the cut is the same intent with fewer notes. Suggestion: write the cut rule into design.md so the next reader does not take it for a bug. |
+| Finite pulse (Neck.qml:163, 179-180) | pass | `onNxtChanged: if (nxt && T.motion) pulse.restart()`; the pulse is one 400 ms up-and-down (`T.dur_l / 2` each way). No `Animation.Infinite` left in Neck.qml or ScalesPage.qml. Closes phase A F3. |
+| Neighbour outline opacity 0.5 (Neck.qml:120) | pass | The outline is still visible in S1b-box-step.png (caja 3, frets 9-13, thin dim border). Visible enough as a preview, and clearly dimmer than the active band. See note on the shot timestamp below. |
 
-## Other checks
+## Phase B criteria
 
-- **Hold boundary (500 ms):** `tests/test_audio.py` `test_hold_pins_the_judged_note` now asserts held before 1.5 s and released at 1.5 s. Pass.
-- **E-then-alternate:** `tests/test_audio.py` `test_alternating_neighbours_never_flip` now establishes E first and asserts every output is 40. Pass.
-- **Listening binding and lessonChanged:** unchanged this round; round-1 probe result still applies (map off, page on, Ctrl+1 off, back off).
-- **Continuar hidden without a page:** `app/bridge.py:398` `lastLesson` filters on `PAGES`, so `LessonMap.qml:60` hides the button for "scales". shots/L2-map-progress.png shows no "Continuar". Pass.
-- **Dial:** `app/qml/Readout.qml:16` `py = 120 * k`, `rad = 92 * k`; note in a pill with the info line below (shots/R1-tuner.png: "La 2" pill, "A 110,3 Hz +4 c" under it). Pass.
-- **Tokens:** `app/theme.py:81` `tuner_w, tuner_h, tuner_w_c, tuner_h_c = 320, 240, 240, 192` (was 320/220/240/176). Only dial height changed; it is in `qml_tokens` (theme.py:139). Pass.
-- **Neck gap / fixedH:** `app/qml/Neck.qml:25-27`: `gap` is a settable property (default `T.string_gap`); `fixedH = ytop + 2*s3 + 8`; `implicitHeight = fixedH + 6*gap`. All string/fret coordinates use `neck.gap` (lines 39–111). Pass.
-- **Spare-height calc:** `app/qml/TrainerPage.qml:54`: `gap = max(string_gap, min(1.5*string_gap, (fl.height - rail.height - cardRow.height - helpText.height - 4*s3 - fixedH) / 6))`. In this binding `fixedH` resolves to the Neck's own property (bindings on an element resolve names on that element first), so it is correct. The formula ignores the visible confirm row (`confirm`, line ~34), the wet hint Text (line ~47) and the error StatusPill (line ~63). The implementer's worry is right: when those are visible, the neck overshoots by about their heights (roughly 20–90 px). Because the content is inside the Flickable (`contentHeight: main.implicitHeight`, line 27), the overshoot scrolls rather than clips. Not blocking on its own; see item C.
+| Criterion | Result | Evidence |
+|---|---|---|
+| Spelling 12 keys x 11 scales; Solb major and Fa# major (B1, D2) | pass | Solb major = Solb Lab Sib Dob Reb Mib Fa (S1-scales.png shows the same names). Fa# major uses Mi# (E#). Double accidentals appear only where the flat/sharp choice forces them; D2 allows them. |
+| Box geometry (B1, D1) | pass | A minor pentatonic: box 1 5-8, box 2 7-10, box 3 9-13, box 4 12-15, box 5 14-17; box 5 wraps to 17-20. Matches standard shapes. Pentatonic 12 positions, 7-note 18 (or cut), blues 14-15 (b5 split). |
+| Coordinator concern: caja 3 outline in S1b | pass | The outline starts at fret 9 (the real low fret of box 3), not at the end of box 2. `bridge.py:708` passes `sc.span(b)`; span(box 3) = (9, 13). |
+| Shots S1, S1b, S1c, S2-S10 opened | pass | S1 Solb major box 1 with spelled notes; S1b caja 2 with caja 3 outline and double-ringed shared frets; S1c flat key; S2 degrees (1, b3, 5, b7 marks); S3 run, 7/23 with an in-scale detection (La2 check marks); S4 wrong note red ring (Re#4, 1 fallo); S5 metronome lane with hits and "Negras"/"Corcheas" toggle, Recalibrar and Parar shown; S6 natural minor degree exercise (0/10); S7 connect, 0/36, box 2 band and caja 3 outline; S8 done, 23 de 23 with 1 fallo; S9 compact (880x600): neck cut at the bottom and right edge; the page is a Flickable with ScrollBar (ScalesPage.qml:6-10), so the cut is scrollable content, not a clipped control; S10 metronome 60 BPM with lane and Recalibrar. |
+| Calibration rules (B6, D4): under 6 hits or spread over 60 ms rejects; lat_ms 0..600; re-calibrate on lat_dev change | pass | `scales.py:146-151` `calibrate`: rejects `len(offs) < 6` and `max-min > 60`; clamps to 0..LAT_MAX (600) and rounds the median. `needs_calibration` (scales.py:308-309) compares `lat_dev` with `device()`. Test `test_metronome_needs_calibration_then_judges` covers the sink change and `test_calibration_rejected_keeps_uncalibrated` covers the rejection message. |
+| Beat light delayed by lat_ms (B5) | pass | `scales.py:223-234` `_fire`: light at once when lat_ms <= 0, otherwise `_later(lat_ms)` guarded by generation `g`. `test_light_follows_the_click_by_lat_ms` checks beats [0,1], lights [0] then [0,1] after the delayed call, and that a pending light does nothing after stop(). |
+| Drift test (B5): 200 beats, under 1 ms | pass (fake clock) | `tests/test_trainer_scales.py:310` `test_no_drift_over_200_beats`: fires 200 beats with up to 4 ms late timer, asserts |t - grid| < 4.1 ms and the timer is re-armed on the absolute grid (interval > 400 ms). The test drives `_fire` directly with a fake clock, so the real PreciseTimer jitter is not measured. Limitation, see B9. |
+| Stop leaves no timer (B5) | pass | `test_no_drift_over_200_beats` and `test_light_follows...` assert `timer.isActive()` is False after stop(). |
+| Metronome never plays in tests or shots (B5) | pass | `Metronome(play=False)` in tests (`test_play_false_never_loads_sound`, asserts `fx is None`). The `Scales` fixture uses `FakeMetro`. Shots run with the same offscreen setup and do not create QSoundEffects unless a run starts with play=True. Code path: `_load` creates the effects lazily on first start. |
+| Tick WAVs under 4 kB, reproducible (B3) | pass | tick.wav and tock.wav are 1484 bytes each. Re-running `tools/make_tick.py` produced byte-identical files (cmp OK). |
+| trainer.json `scales` block, .bad rule, 006 file unchanged (B2, D4) | pass | `test_006_file_loads_untouched` loads a 006-only file unchanged. `test_malformed_scales_goes_to_bad` covers five malformed shapes (box as list, lat_ms 900, bad box key, flat as int, a string) and checks the `.bad` file exists and the scales box is reset. `test_good_file_round_trips` checks save/load. |
+| Listening and metronome stop on back, tab change, quit | pass (code) | `gp200_app.py:52` `aboutToQuit -> scales.stop`; `TrainerPage.qml:15-16` Enter and Escape call stop. Not run live in this round. |
+| Circular import scales <-> trainer | pass (note) | `scales.py` imports `trainer as tr` and `trainer.py:12` imports `scales`. Works today (suite imports both). See suggestion. |
+| Content of test_trainer_scales.py | pass | 350 lines in 5 classes (Pure, Store, Run, View, Metro): pitch classes and spelling, box shapes, neighbour sharing, blues b5, run/connect sequences, judging, timing, degrees, calibration; file store; run flow with calibration; view marks; metronome drift, light delay, no sound. |
+| Test suite | pass | `python3 -m unittest discover tests`: Ran 120 tests, OK. |
 
-## Failures
+## Notes (not failures)
+- S1b-box-step.png is timestamped 11:58, the same minute as the last edit to Neck.qml (opacity 0.5). It is unclear whether the shot includes the opacity change. Suggestion: regenerate S1b so the shot matches the final code.
+- The `Metronome` drift test does not exercise `QTimer` with `PreciseTimer` on a real clock. That is for B9 hardware.
 
-A. **Strip is not pinned at the top (layout regression, new).** shots/N1-neck.png: the back arrow and mode pills at y≈90, the question card from y≈146. shots/N2-right.png, shots/R2-held.png and shots/R3-noaudio.png: the same row at y≈199 and the card from y≈244, with a blank band of about 110 px above and the neck ending about 20 px higher. N1 and R2 were both rendered at 11:12 from the same build, so the difference comes from the state (running vs idle, or a focus-driven scroll), not from a stale file. Expected: the strip stays at the top in every state, as the coordinator asked. Look for what moves `main` inside the Flickable in `app/qml/TrainerPage.qml` (lines ~20–35, the top-level `ColumnLayout`/anchors) and for keyboard focus on the Neck scrolling the Flickable (`contentY`). Then regenerate N1, N2, R2 and R3 and check the strip sits at the same y in all four.
+## Suggestions (taste, not required)
+- Move the shared constants or `pick` out of `trainer.py` and `scales.py` so the import cycle goes away.
+- `scales.calibrate` clamps early (negative) offsets to 0, so a player who is early hears "0 ms" latency. Reject or flag negative medians if the hardware shows it.
+- Write the partial-top-box rule into design.md (D1) next to the 24-fret edge.
+- In S1b, out-of-box notes are labelled (e.g. "Mi" at fret 9 in box 2). Labelling only in-box notes would read cleaner.
 
-B. **Motion rule: infinite pulse still present.** `app/qml/Neck.qml:134-137`: the asked dot still loops forever (`Animation.Infinite`). It is not an action response nor live data (constitution, Motion). Round 1 asked for it to be removed or made a single cue; the implementer did not change it. Expected: a static asked dot, or one <= 400 ms cue on the ask.
-
-C. **Spare-height overshoot (minor).** `app/qml/TrainerPage.qml:54` ignores the confirm row, the wet hint and the error pill. Expected: subtract their heights when visible (e.g. `(confirm.visible ? confirm.height : 0) + (wetHint.visible ? wetHint.height : 0) + (errPill.visible ? errPill.height : 0)`), so the neck never pushes the help line out of view on a small window. Not blocking alone: the Flickable scrolls, so nothing is clipped.
-
-## Deviations (judgement, round 2)
-
-- Escalas open but inert: accepted; "Continuar" now hides for it.
-- Wrong-note rings at 0.4: accepted; design.md:152 should be updated to match ("fade to 0.4 and stay").
-- Dial big note sharp only: accepted; the flat spelling is in the info line.
-- Dial geometry and no "0" label: accepted; the "0" label of the old N1 is gone.
-- 006 summary sentence kept in the done state: accepted.
-
-## Suggestions (not blocking)
-
-- The help line under the neck ("Se comprueba la nota, no la cuerda.") is still a sentence on the Mástil page. It is help, so it is allowed; a tooltip would match "less text" better.
-- N3 would be a stronger shot with the Escalas-style underline, but exercise 3 has no note name, so the omission is correct.
-- The Readout geometry literals (120, 92, 14, 10) could move to `tuner_*` tokens.
-
-## Orchestrator note (after round 2)
-- F3: `Neck.qml` has no `Animation.Infinite` (grep: only `Pedalboard.qml:100`, the busy bar); the round-2 read was stale. Fixed.
-- A: N2-right.png and R3-noaudio.png were renders from the centred-layout build (11:11). Re-rendered at 11:14 from the current code: the strip is pinned under the top bar in all eight shots. Fixed.
-- C (spare height ignores the confirm row, wet hint and error pill): accepted as is; the Flickable scrolls.
-Phase A accepted pending the on-guitar checks (A9, notes.md).
+## Carried over from phase A
+- Phase A F1, F2, F4, F5, F6 fixed in round 2. F3 (infinite pulse) is fixed in this round (finite pulse, see above). Strip pinned at top: fixed in round 2 per the coordinator.

@@ -9,6 +9,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal, pyqtSlot
 
 from audio import SOLFEGE
 from chat import ChatStore
+import scales
 
 TRAINER = Path.home() / ".local/share/gp200/trainer.json"
 TUNING = [64, 59, 55, 50, 45, 40]  # strings 1..6 (E4 B3 G3 D3 A2 E2)
@@ -118,7 +119,7 @@ class Trainer(QObject):
     @staticmethod
     def _valid(d):
         pos, meta = d.get("pos", {}), d.get("meta", {})
-        return (isinstance(pos, dict) and isinstance(meta, dict)
+        return (isinstance(pos, dict) and ("scales" not in d or scales.valid(d["scales"])) and isinstance(meta, dict)
                 and all(re.fullmatch(r"[1-6]:\d+", k) and isinstance(v, dict) and all(isinstance(v.get(x, 0), int) for x in ("hit", "miss", "ms"))
                         for k, v in pos.items())
                 and isinstance(meta.get("exercise", 0), int) and meta.get("zone", 12) in (12, 24) and meta.get("notes", "nat") in ("nat", "all")

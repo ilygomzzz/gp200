@@ -10,15 +10,24 @@ Rectangle {
     property int zone: 12
     property int activeString: 0
     property bool canPractice: true
+    property var marks: []        // scale notes (spec 007 B): [{s, f, kind: root|scale|out|next, label, root, shared}]
+    property var box: ({})        // {lo, hi, label, nlo, nhi, nlabel} = active box band + bracket, neighbour outline
+    property bool scalesMode: false
+    signal boxHere(int s, int f)
     signal info(int s, int f)
     signal practice(int s, int f)
     signal resetPos(int s, int f)
     readonly property int lab: 32
-    readonly property int ytop: 24
+    readonly property bool hasBox: box.lo !== undefined
+    readonly property int ytop: hasBox ? 48 : 24  // room for the box bracket and its label above the strings
     readonly property int minW: lab + T.open_w + 24 * T.fret_min
     readonly property real cw: Math.max(fl.width, minW)
     readonly property real fw: (cw - lab - T.open_w) / 24
     function cx(f) { return f === 0 ? lab + T.open_w / 2 : lab + T.open_w + (f - 0.5) * fw }
+    function fxl(f) { return f <= 0 ? lab : lab + T.open_w + (f - 1) * fw }
+    function fxr(f) { return f <= 0 ? lab + T.open_w : lab + T.open_w + f * fw }
+    readonly property var markMap: { var m = {}; var h = neck.marks; for (var i = 0; i < h.length; i++) m[h[i].s + ":" + h[i].f] = h[i]; return m }
+    readonly property var notchMap: { var m = {}; var h = neck.targets; for (var i = 0; i < h.length; i++) if (h[i].notch) m[h[i].s + ":" + h[i].f] = h[i].notch; return m }
     function mixc(a, b, t) { var x = Qt.color(a), y = Qt.color(b); return Qt.rgba(x.r + (y.r - x.r) * t, x.g + (y.g - x.g) * t, x.b + (y.b - x.b) * t, 1) }
     readonly property var heatMap: { var m = {}; var h = neck.heat; for (var i = 0; i < h.length; i++) m[h[i].s + ":" + h[i].f] = h[i]; return m }
     readonly property var targetMap: { var m = {}; var h = neck.targets; for (var i = 0; i < h.length; i++) m[h[i].s + ":" + h[i].f] = h[i].kind; return m }
@@ -97,6 +106,31 @@ Rectangle {
                 x: neck.lab + T.open_w + neck.zone * neck.fw; y: neck.ytop
                 width: neck.cw - x; height: 6 * neck.gap; color: T.scrim
             }
+            Item {  // box band, neighbour outline, bracket + labels (scales)
+                visible: neck.hasBox
+                Rectangle {
+                    id: band
+                    x: neck.fxl(neck.box.lo || 0); width: neck.fxr(neck.box.hi || 0) - x; y: neck.ytop; height: 6 * neck.gap
+                    radius: T.r_card; color: T.accent; opacity: T.box_band_op
+                    Behavior on x { enabled: T.motion; NumberAnimation { duration: T.dur_m } }
+                    Behavior on width { enabled: T.motion; NumberAnimation { duration: T.dur_m } }
+                }
+                Rectangle {
+                    x: neck.fxl(neck.box.nlo || 0); width: neck.fxr(neck.box.nhi || 0) - x; y: neck.ytop; height: 6 * neck.gap
+                    radius: T.r_card; color: "transparent"; border.width: 1; border.color: T.ink_soft; opacity: 0.5  // dimmer than the active band
+                }
+                Text {
+                    x: (neck.box.nlo || 0) > (neck.box.lo || 0) ? neck.fxr(neck.box.nhi || 0) - width - T.s2 : neck.fxl(neck.box.nlo || 0) + T.s2
+                    y: neck.ytop - 24; text: neck.box.nlabel || ""; color: T.dim; font.pixelSize: T.font_small; font.family: T.font
+                }
+                Rectangle { x: band.x; y: neck.ytop - 8; width: band.width; height: 2; color: T.accent }
+                Rectangle { x: band.x; y: neck.ytop - 8; width: 2; height: 8; color: T.accent }
+                Rectangle { x: band.x + band.width - 2; y: neck.ytop - 8; width: 2; height: 8; color: T.accent }
+                Text {
+                    x: band.x + (band.width - width) / 2; y: neck.ytop - 30; text: neck.box.label || ""
+                    color: T.accent; font.pixelSize: T.font_body; font.bold: true; font.family: T.font
+                }
+            }
             Repeater {  // positions
                 id: pos
                 model: 150
@@ -120,6 +154,38 @@ Rectangle {
                         if (t >= 0) { pos.itemAt(t).forceActiveFocus(); e.accepted = true }
                         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { neck.info(s, f); e.accepted = true }
                         else if (e.key === Qt.Key_Menu) { menu.ps = s; menu.pf = f; menu.popup(); e.accepted = true }
+                    }
+                    Item {  // scale note (marks): root square, in-box dot, small out-of-box dot, next = pulsing accent outline
+                        id: mk
+                        readonly property var m: neck.markMap[p.s + ":" + p.f]
+                        readonly property bool out: !!m && m.kind === "out"
+                        readonly property bool nxt: !!m && m.kind === "next"
+                        onNxtChanged: if (nxt && T.motion) pulse.restart()
+                        anchors.centerIn: parent; visible: !!m
+                        width: out ? T.dot_small : T.dot; height: width
+                        opacity: out ? T.neck_out_op : 1
+                        Rectangle {  // shared with the neighbour box: second ring
+                            anchors.centerIn: parent; width: T.dot + T.s2; height: width; radius: width / 2
+                            color: "transparent"; border.width: 1; border.color: T.ink_soft; visible: !!mk.m && mk.m.shared && !mk.out
+                        }
+                        Rectangle {
+                            id: mkbody
+                            anchors.fill: parent
+                            radius: !!mk.m && mk.m.kind === "root" ? T.s1 : width / 2
+                            color: mk.nxt ? "transparent" : !!mk.m && mk.m.root ? T.root : T.scale_dot
+                            border.width: mk.nxt ? 2 : 0; border.color: T.accent
+                            SequentialAnimation {  // one pulse each time this dot becomes the next note
+                                id: pulse
+                                NumberAnimation { target: mkbody; property: "opacity"; to: 0.6; duration: T.dur_l / 2 }
+                                NumberAnimation { target: mkbody; property: "opacity"; to: 1; duration: T.dur_l / 2 }
+                            }
+                        }
+                        Text {
+                            anchors.centerIn: parent; width: parent.width; horizontalAlignment: Text.AlignHCenter
+                            visible: !mk.out && !!mk.m && !!mk.m.label; text: mk.m ? mk.m.label : ""
+                            fontSizeMode: Text.Fit; minimumPixelSize: T.s2; font.pixelSize: T.font_small; font.family: T.font; font.bold: true
+                            color: mk.nxt ? T.text : T.ink_dark
+                        }
                     }
                     Rectangle {  // heat dot / target / ring
                         id: dotv
@@ -154,6 +220,12 @@ Rectangle {
                             color: p.kind === "found" ? T.ink_dark : p.kind === "ring" ? T.danger : T.text
                         }
                     }
+                    Rectangle {  // early / late notch on the hit dot
+                        readonly property string side: neck.notchMap[p.s + ":" + p.f] || ""
+                        visible: side !== "" && p.kind === "found"
+                        x: p.width / 2 + (side === "early" ? -T.dot / 2 - T.s1 : T.dot / 2); y: (p.height - height) / 2
+                        width: T.s1; height: T.s3 - 2; color: side === "early" ? T.early : T.late
+                    }
                     Rectangle {
                         anchors.centerIn: parent; width: T.dot + 6; height: width; radius: width / 2
                         color: "transparent"; border.width: 2; border.color: T.accent; visible: p.activeFocus
@@ -174,7 +246,8 @@ Rectangle {
         id: menu
         property int ps: 1
         property int pf: 0
-        MenuItem { text: "Practicar esta posición"; enabled: neck.canPractice; onTriggered: neck.practice(menu.ps, menu.pf) }
-        MenuItem { text: "Borrar su progreso"; onTriggered: neck.resetPos(menu.ps, menu.pf) }
+        MenuItem { text: "Practicar esta posición"; visible: !neck.scalesMode; height: visible ? implicitHeight : 0; enabled: neck.canPractice; onTriggered: neck.practice(menu.ps, menu.pf) }
+        MenuItem { text: "Borrar su progreso"; visible: !neck.scalesMode; height: visible ? implicitHeight : 0; onTriggered: neck.resetPos(menu.ps, menu.pf) }
+        MenuItem { text: "Empezar la caja desde aquí"; visible: neck.scalesMode; height: visible ? implicitHeight : 0; onTriggered: neck.boxHere(menu.ps, menu.pf) }
     }
 }

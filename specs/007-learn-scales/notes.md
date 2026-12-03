@@ -11,3 +11,14 @@
 ## Phase A implementation notes
 - Shots (offscreen, fake listener that never spawns pw-record): `shots/L1-map.png`, `L2-map-progress.png`, `N1-neck.png`, `N2-right.png`, `N3-wrong.png`, `R1-tuner.png`, `R2-held.png`, `R3-noaudio.png`.
 - Escalas is drawn open on the map but has no page until phase B (`bridge.PAGES`), so clicking it does nothing yet.
+
+## Phase B implementation notes
+- Shots S1, S1b, S1c, S2-S10 in `shots/` (offscreen, `Metronome(play=False)`: nothing plays in tests or shots; the QSoundEffects load lazily on the first metronome run).
+- Deviations: run length is 23 (pentatonic) / 35 (7-note) notes, not the design example 22; card = title "La pentatonica menor" + note chips instead of one "Solb mayor: ..." line; one beat light (not 8) in the calibrate step; the new tests live in `tests/test_trainer_scales.py` (sorts after `test_textures`, which breaks if a QGuiApplication already exists).
+- `ScalesPage.qml` holds the strip/card/lane inline (no separate `ScalesStrip.qml`); `Neck.qml` got `marks`/`box`/`scalesMode` + notch dots.
+
+## Phase B hardware checks (pending, user + guitar)
+- [ ] Beat light vs click on the headset (Astro A50 default sink): light lands with the heard click after calibration; "Recalibrar" works; changing the default sink asks to calibrate again.
+- [ ] Honest playing at 60-80 BPM gives at least 80 % "a tiempo"; deliberate +-150 ms playing is marked early/late.
+- [ ] Degree exercise and "Unir cajas" with the real guitar; box run on all five boxes of La pentatonica menor.
+- [ ] Tick jitter by ear; if QSoundEffect is uneven, decide the pw-play fallback.

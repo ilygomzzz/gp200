@@ -10,6 +10,20 @@ FocusScope {
     onVisibleChanged: if (visible) forceActiveFocus()
     Keys.onPressed: (e) => {
         if (trainer.lesson === "") return
+        if (trainer.lesson === "scales") {
+            if (e.key >= Qt.Key_1 && e.key <= Qt.Key_4) scalesView.choose(e.key - Qt.Key_0)
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { scalesView.running ? scalesView.stop() : scalesView.start() }
+            else if (e.key === Qt.Key_Escape) scalesView.stop()
+            else if (e.key === Qt.Key_Left && !(e.modifiers & Qt.AltModifier) && !scalesView.running) scalesView.stepBox(-1)
+            else if (e.key === Qt.Key_Right && !scalesView.running) scalesView.stepBox(1)
+            else if (e.key === Qt.Key_Minus) scalesView.nudgeBpm(-5)
+            else if (e.key === Qt.Key_Plus) scalesView.nudgeBpm(5)
+            else if (e.key === Qt.Key_G) scalesView.cycleView()
+            else if (e.key === Qt.Key_Backspace || (e.key === Qt.Key_Left && (e.modifiers & Qt.AltModifier))) trainer.back()
+            else return
+            e.accepted = true
+            return
+        }
         if (e.key >= Qt.Key_1 && e.key <= Qt.Key_3) trainer.choose(e.key - Qt.Key_0)
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { trainer.running ? trainer.stop() : (trainer.exercise > 0 && trainer.audio !== "error" && trainer.start()) }
         else if (e.key === Qt.Key_Escape) trainer.stop()
@@ -20,10 +34,11 @@ FocusScope {
         e.accepted = true
     }
     LessonMap { anchors.fill: parent; visible: trainer.lesson === "" }
+    ScalesPage { id: sp; anchors.fill: parent; visible: trainer.lesson === "scales" }
     Flickable {
         id: fl
         anchors.fill: parent
-        visible: trainer.lesson !== ""
+        visible: trainer.lesson === "neck"
         contentWidth: width; contentHeight: main.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { }
         ColumnLayout {
