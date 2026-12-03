@@ -52,6 +52,14 @@ def manifest_errors(m, base=None):
     if m.get("version") != 1:
         errs.append("unsupported version")
 
+    n = m.get("neck")
+    if n is not None:  # spec 007 C: fret wires 0..24 ascending inside the image, 6 string rows ascending
+        ok = isinstance(n, dict) and all(isinstance(n.get(k), (int, float)) for k in ("w", "h", "nut_x"))
+        fr, st = (n.get("frets"), n.get("strings")) if ok else (None, None)
+        if not (ok and isinstance(fr, list) and len(fr) == 25 and isinstance(st, list) and len(st) == 6 and all(isinstance(x, (int, float)) for x in fr + st)
+                and all(a < b for a, b in zip(fr, fr[1:])) and all(a < b for a, b in zip(st, st[1:])) and 0 <= fr[0] and fr[-1] <= n["w"] and 0 <= st[0] and st[-1] <= n["h"]):
+            errs.append("bad neck entry")
+
     def walk(v, key=""):
         if isinstance(v, dict):
             for k, x in v.items():
@@ -82,6 +90,9 @@ def load_manifest(path):
         print(f"render manifest unavailable: {e}", file=sys.stderr)
         return {}
     errs = manifest_errors(m, path.parent)
+    if errs and isinstance(m, dict) and "neck" in m and not manifest_errors({k: v for k, v in m.items() if k != "neck"}, path.parent):
+        print("render neck rejected (QML neck used): " + "; ".join(errs[:5]), file=sys.stderr)  # a bad neck must not drop the rig art
+        return {k: v for k, v in m.items() if k != "neck"}
     if errs:
         print("render manifest rejected: " + "; ".join(errs[:5]), file=sys.stderr)
         return {}

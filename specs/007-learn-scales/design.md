@@ -227,7 +227,7 @@ Lane: "pronto", "tarde". Help line: "Púa en cada nota." Errors: "Sin audio", "R
   its lowest fret ≥ 0 on string 6 (≥ root fret − 1 so boxes go up the neck); walk scale notes upward,
   placing `nps` notes per string (2 for 5-note, 3 for 7-note), each on the current string at the fret
   that gives that pitch; next string after `nps`. Blues = minor-pentatonic box with ♭5 inserted on the
-  string of the preceding 4th. Whole box shifted −12 if any fret > 24.
+  string of the preceding 4th. One fixed frame per key so neighbouring boxes always share notes (box 1 lifted +12 only when it would start below the nut); notes past fret 24 are cut (the top boxes of some keys are partial), never shifted per box. The wrap partner of the last box is box 1 an octave up, cut the same way.
 - `run_seq(box) = asc + desc[1:]`; `connect_seq(k) = asc(box k) + desc(box k+1)[1 if shared top]`.
 - `judge_seq(seq, i, midi) -> "hit" | "wrong" | "repeat"` (repeat = the previous right note again, ignored).
 - `timing(t_onset, t0, beat_s, i, lat_ms) -> ms offset` (negative = pronto); `on_time = abs ≤ 50`.
@@ -277,9 +277,9 @@ ScalesView  (context `scalesView`): key, scale, box, view, exercise, running, st
   orthographic top view of a 24-fret fretboard, procedural rosewood (`neck_wood`, `neck_wood_hi`),
   nickel frets (`metal`), cream dot inlays (`inlay`; doubles at 12/24), bone nut (`chassis.cream.face`),
   plain strings `string_plain`, wound `metal_dark`. Same seed/sample conventions as other jobs.
-- Fret spacing: real taper softened for readability: `x_n = L·(1 − 2^(−n/18))` normalised so fret 24
-  lands at the right edge and the narrowest fret (24) ≥ `fret_min` at 1100 px wide (implementer checks
-  and adjusts the 18 if not).
+- Fret spacing: real taper softened for readability: `x_n = L·(1 − 2^(−n/40))` normalised so fret 24
+  lands at the right edge and the narrowest fret (24) ≥ `fret_min` at 1100 px wide (shipped K = 40:
+  K = 18 left fret 24 ≈ 20 px at 1100 px, below `fret_min`; K = 40 keeps it ≥ 32 px).
 - Output `neck.png` (2× of 1400×216, alpha), manifest `neck: {img, w, h, nut_x, frets: [x0..x24],
   strings: [y1..y6]}` in image px; `art.manifest_errors` validates it. QML scales to the plate width;
   when `R.neck` is missing, the 006 QML neck draws (equal spacing).

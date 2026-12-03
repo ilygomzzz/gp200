@@ -64,12 +64,12 @@ Shots: offscreen, fake listener (`Listener.feed`) with synthetic audio, into `sp
   ear acceptable (else open question 3 fallback).
 
 ## Phase C — rendered neck
-- [ ] C1 **Neck geometry + materials** — `tools/render/models.py`, `materials.py`, `rig.py` job `neck`.
+- [x] C1 **Neck geometry + materials** — `tools/render/models.py`, `materials.py`, `rig.py` job `neck`.
   Done: `blender -b -P tools/render/rig.py -- neck` writes `app/assets/render/neck.png` + manifest
   `neck` entry; palette read through `palette.py` (no hex in scripts).
-- [ ] C2 **Manifest check** — `app/art.py` `manifest_errors` validates `neck` (25 frets ascending, 6
+- [x] C2 **Manifest check** — `app/art.py` `manifest_errors` validates `neck` (25 frets ascending, 6
   strings, image exists). Done: test in `tests/test_bridge.py` or `tests/test_app.py`.
-- [ ] C3 **Neck.qml on the render** — position math from `R.neck` when present, fallback otherwise. Done:
+- [x] C3 **Neck.qml on the render** — position math from `R.neck` when present, fallback otherwise. Done:
   C1, C2 shots; dots within 2 px of fret centres/strings at 1440 and 1100; fallback shot = N1.
 
 ## Docs (implementer, last)

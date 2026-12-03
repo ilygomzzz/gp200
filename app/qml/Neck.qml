@@ -20,12 +20,16 @@ Rectangle {
     readonly property int lab: 32
     readonly property bool hasBox: box.lo !== undefined
     readonly property int ytop: hasBox ? 48 : 24  // room for the box bracket and its label above the strings
-    readonly property int minW: lab + T.open_w + 24 * T.fret_min
+    readonly property var art: R.neck  // rendered fretboard (spec 007 C): fret wires / strings from the manifest; undefined = QML drawing
+    readonly property bool arted: art !== undefined && art.frets !== undefined
+    readonly property real artMinShare: { if (!arted) return 0; var m = art.w; for (var i = 1; i < 25; i++) m = Math.min(m, art.frets[i] - art.frets[i - 1]); return m / art.w }
+    readonly property int minW: arted ? lab + Math.ceil(T.fret_min / artMinShare) : lab + T.open_w + 24 * T.fret_min
     readonly property real cw: Math.max(fl.width, minW)
     readonly property real fw: (cw - lab - T.open_w) / 24
-    function cx(f) { return f === 0 ? lab + T.open_w / 2 : lab + T.open_w + (f - 0.5) * fw }
-    function fxl(f) { return f <= 0 ? lab : lab + T.open_w + (f - 1) * fw }
-    function fxr(f) { return f <= 0 ? lab + T.open_w : lab + T.open_w + f * fw }
+    function fx(f) { return arted ? lab + art.frets[f] * (cw - lab) / art.w : lab + T.open_w + f * fw }  // fret wire f (0 = nut)
+    function cx(f) { return f === 0 ? (lab + fx(0)) / 2 : (fx(f - 1) + fx(f)) / 2 }
+    function fxl(f) { return f <= 0 ? lab : fx(f - 1) }
+    function fxr(f) { return fx(f <= 0 ? 0 : f) }
     readonly property var markMap: { var m = {}; var h = neck.marks; for (var i = 0; i < h.length; i++) m[h[i].s + ":" + h[i].f] = h[i]; return m }
     readonly property var notchMap: { var m = {}; var h = neck.targets; for (var i = 0; i < h.length; i++) if (h[i].notch) m[h[i].s + ":" + h[i].f] = h[i].notch; return m }
     function mixc(a, b, t) { var x = Qt.color(a), y = Qt.color(b); return Qt.rgba(x.r + (y.r - x.r) * t, x.g + (y.g - x.g) * t, x.b + (y.b - x.b) * t, 1) }
@@ -44,7 +48,13 @@ Rectangle {
         ScrollBar.horizontal: ScrollBar { visible: neck.cw > fl.width }
         Item {
             width: neck.cw; height: fl.height
+            Image {  // rendered board: strings and wires sit at the manifest fractions, so it stretches with the plate and the string gap
+                visible: neck.arted
+                x: neck.lab; y: neck.ytop; width: neck.cw - neck.lab; height: 6 * neck.gap
+                source: neck.arted ? T.render_dir + neck.art.img : ""; smooth: true
+            }
             Rectangle {  // wood
+                visible: !neck.arted
                 x: neck.lab; y: neck.ytop; width: neck.cw - neck.lab; height: 6 * neck.gap
                 color: T.neck_wood; border.color: T.neck_wood_hi; radius: 3
             }
@@ -58,7 +68,7 @@ Rectangle {
                 }
             }
             Repeater {  // fret wires + nut
-                model: 25
+                model: neck.arted ? 0 : 25
                 Rectangle {
                     required property int index
                     x: neck.lab + T.open_w + index * neck.fw - width / 2; y: neck.ytop; height: 6 * neck.gap
@@ -67,7 +77,7 @@ Rectangle {
                 }
             }
             Repeater {  // inlays
-                model: [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]
+                model: neck.arted ? [] : [3, 5, 7, 9, 12, 15, 17, 19, 21, 24]
                 Item {
                     required property int modelData
                     readonly property bool dbl: modelData === 12 || modelData === 24
@@ -95,6 +105,7 @@ Rectangle {
                         color: act ? T.accent : T.dim; font.bold: act
                     }
                     Rectangle {
+                        visible: !neck.arted || act
                         x: neck.lab; width: neck.cw - neck.lab; height: act ? 4 : 1 + s * 0.5
                         y: neck.ytop + (s - 0.5) * neck.gap - height / 2
                         color: act ? T.accent : s <= 3 ? T.string_plain : T.metal_dark
@@ -103,7 +114,7 @@ Rectangle {
             }
             Rectangle {  // zone dimming
                 visible: neck.zone < 24
-                x: neck.lab + T.open_w + neck.zone * neck.fw; y: neck.ytop
+                x: neck.fx(neck.zone); y: neck.ytop
                 width: neck.cw - x; height: 6 * neck.gap; color: T.scrim
             }
             Item {  // box band, neighbour outline, bracket + labels (scales)
@@ -141,8 +152,8 @@ Rectangle {
                     readonly property int f: index % 25
                     readonly property var h: neck.heatMap[s + ":" + f]
                     readonly property string kind: neck.targetMap[s + ":" + f] || ""
-                    x: neck.cx(f) - (f === 0 ? T.open_w : neck.fw) / 2; y: neck.ytop + (s - 1) * neck.gap
-                    width: f === 0 ? T.open_w : neck.fw; height: neck.gap
+                    x: neck.fxl(f); y: neck.ytop + (s - 1) * neck.gap
+                    width: neck.fxr(f) - neck.fxl(f); height: neck.gap
                     activeFocusOnTab: s === 1 && f === 0
                     Accessible.role: Accessible.Button; Accessible.name: s + "ª cuerda, traste " + f
                     Keys.onPressed: (e) => {

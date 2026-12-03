@@ -93,6 +93,19 @@ class Polish(unittest.TestCase):
 
 
 @unittest.skipIf(theme is None, "PyQt6 not installed")
+class NeckManifest(unittest.TestCase):
+    def test_neck_entry_validated(self):
+        import art
+        good = {"version": 1, "px_per_su": 1, "stage": [1, 1], "plate": "p.jpg", "units": {},
+                "neck": {"img": "n.png", "w": 100, "h": 60, "nut_x": 3, "frets": [3 + 4 * i for i in range(25)], "strings": [5 + 10 * i for i in range(6)]}}
+        self.assertEqual(art.manifest_errors(good), [])
+        for k, v in (("frets", good["neck"]["frets"][:24]), ("frets", [3] * 25), ("strings", [1, 2, 3]), ("w", "x")):
+            bad = {**good, "neck": {**good["neck"], k: v}}
+            self.assertIn("bad neck entry", art.manifest_errors(bad), k)
+        shipped = art.load_manifest(theme.render_dir + "/manifest.json")
+        self.assertIn("neck", shipped)
+
+
 class QmlSmoke(unittest.TestCase):
     def test_main_loads_without_warnings(self):
         import os

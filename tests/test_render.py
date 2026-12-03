@@ -65,6 +65,9 @@ class Manifest(unittest.TestCase):
             for f in ("plate.jpg", "a.png", "h.png"):
                 (d / f).write_bytes(b"x")
             self.assertEqual(art.load_manifest(d / "manifest.json")["version"], 1)
+            (d / "manifest.json").write_text(json.dumps(dict(GOOD, neck={"img": "neck.png", "w": 1})))  # broken neck, file absent
+            m = art.load_manifest(d / "manifest.json")
+            self.assertEqual((m["units"], "neck" in m), (GOOD["units"], False))  # rig art kept, only the neck dropped
 
     def test_unit_key(self):
         import art

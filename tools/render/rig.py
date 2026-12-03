@@ -980,9 +980,71 @@ def sheet_job(out, scratch):
 ARGS = {"cpu": False}
 
 
+# ---------------- neck (spec 007 phase C) ----------------
+NECK_W, NECK_H, NECK_PX = 2800, 432, 2000.0  # image px; 2000 px per m (a 1.4 x 0.216 m top view)
+NECK_K, NECK_NUT = 40.0, 0.03  # fret taper softening (x_n ~ 1 - 2^(-n/K), gentle so fret 24 stays >= fret_min wide) / nut cell share of the width
+INLAYS = {3: [3], 5: [3], 7: [3], 9: [3], 12: [2, 4], 15: [3], 17: [3], 19: [3], 21: [3], 24: [2, 4]}
+
+
+def neck_geometry():
+    """fret wire x (image px) 0..24 (0 = nut edge), string y (image px) 1..6 top to bottom (= Neck.qml rows), """
+    nut = NECK_NUT * NECK_W
+    d = 1 - 2 ** (-24 / NECK_K)
+    frets = [nut + (NECK_W - nut) * (1 - 2 ** (-n / NECK_K)) / d for n in range(25)]
+    strings = [(i + 0.5) * NECK_H / 6 for i in range(6)]
+    return nut, frets, strings
+
+
+def rosewood():
+    """fretboard wood: fine dark streaks running along the neck (X), a few lighter pores, satin finish; no knots"""
+    m = mt.M("rosewood")
+    mp = m.n("ShaderNodeMapping")
+    m.nt.links.new(m.co, mp.inputs["Vector"])
+    mp.inputs["Scale"].default_value = (5, 260, 260)
+    streak = m.noise(1.0, 5.0, 0.6, 1.5, vec=mp.outputs[0])
+    m.link(m.ramp(streak, mt.rgb(TH["neck_wood"]), mt.rgb(TH["neck_wood_hi"])), "Base Color")
+    m.link(m.bump(streak, 0.4, 0.0006), "Normal")
+    m.set(Roughness=0.5)
+    return m.m
+
+
+def neck_job(out, samples):
+    sc = reset(exposure=False)
+    device(ARGS["cpu"])
+    nut, frets, strings = neck_geometry()
+    mx = lambda px: (px / NECK_W - 0.5) * NECK_W / NECK_PX   # image px -> world x (m)
+    my = lambda py: (0.5 - py / NECK_H) * NECK_H / NECK_PX
+    g = "neck"
+    wood = rosewood()
+    nickel = mt.brushed(TH["metal"], 0.32)
+    bone = mt.satin(TH["chassis"]["cream"]["face"], 0.55)
+    wire = mt.brushed(TH["metal"], 0.3)
+    wound = mt.brushed(TH["metal_dark"], 0.45)
+    L, H = NECK_W / NECK_PX, NECK_H / NECK_PX
+    md.box("board", (L + 0.02, H + 0.02, 0.02), (0, 0, -0.01), wood, g, bevel=0.0)
+    for n in range(1, 25):
+        md.box(f"fret{n}", (0.0026, H, 0.0016), (mx(frets[n]), 0, 0.0006), nickel, g, bevel=0.0004, seg=2)
+    md.box("nut", (0.007, H, 0.004), (mx(frets[0]) - 0.0035, 0, 0.001), bone, g, bevel=0.0008, seg=2)
+    for n, rows in INLAYS.items():
+        for r in rows:
+            md.cyl(f"inlay{n}_{r}", 0.0062, 0.0008, (mx((frets[n - 1] + frets[n]) / 2), my(r * NECK_H / 6), 0.0002), bone, g, bevel=0.0003)
+    for i, y in enumerate(strings, 1):
+        md.cyl(f"string{i}", (1 + 0.5 * i) / 2200, L - (mx(frets[0]) + L / 2) + 0.01, ((mx(frets[0]) + L / 2 + L) / 2 - L / 2 + 0.0, my(y), 0.0035), wire if i <= 3 else wound, g, axis="x", bevel=0.0, seg=16)
+    sun = bpy.data.lights.new("sun", "SUN")
+    sun.energy, sun.angle, sun.color = 1.6, math.radians(8), (1.0, 0.93, 0.82)
+    so = bpy.data.objects.new("sun", sun)
+    so.rotation_euler = (math.radians(14), math.radians(-24), 0)
+    sc.collection.objects.link(so)
+    area("fill", (0, -0.1, 0.8), (0, 0, 0), 1.2, 25, 5200)
+    camera(ortho=L, loc=(0, 0, 1.0), rot=(0, 0, 0))
+    sc.view_settings.exposure = -1.1  # AgX lifts the dark wood to pink otherwise
+    render(out / "neck.png", NECK_W, NECK_H, samples, alpha=False)
+    manifest_update(out, {"version": 1, "neck": {"img": "neck.png", "w": NECK_W, "h": NECK_H, "nut_x": nut, "frets": frets, "strings": strings}})
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    jobs = [a for a in argv if not a.startswith("--") and not Path(a).exists() and a in ("matsheet", "plate", "units", "knob", "all", "sheet", "heroes")]
+    jobs = [a for a in argv if not a.startswith("--") and not Path(a).exists() and a in ("matsheet", "plate", "units", "knob", "all", "sheet", "heroes", "neck")]
     opt = {"--out": str(ROOT / "app" / "assets" / "render"), "--scratch": None, "--samples": None}
     for i, a in enumerate(argv):
         if a in opt:
@@ -1014,6 +1076,8 @@ def main():
             units_job(out, scratch, S(128))
         if j in ("sheet", "all"):
             sheet_job(out, scratch)
+        if j in ("neck", "all"):
+            neck_job(out, S(96))
     for p in out.glob("_*"):
         p.unlink()
     print("RENDER-LOG", bpy.app.version_string, "total", round(time.time() - t0, 1), "s", json.dumps(LOG))

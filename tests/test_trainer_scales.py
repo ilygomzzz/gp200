@@ -153,7 +153,7 @@ class Pure(unittest.TestCase):
         self.assertEqual(S.calibrate([c + 0.18 + (0.01 if n % 2 else -0.01) for n, c in enumerate(clicks)], clicks), 180)
         self.assertIsNone(S.calibrate([c + 0.18 for c in clicks[:5]], clicks))  # too few
         self.assertIsNone(S.calibrate([c + (0.05 if n % 2 else 0.2) for n, c in enumerate(clicks)], clicks))  # spread 150 ms
-        self.assertEqual(S.calibrate([c - 0.04 for c in clicks], clicks), 0)  # clamped
+        self.assertEqual(S.calibrate([c - 0.04 for c in clicks], clicks), -40)  # played early: the model rejects it
 
 
 class Store(unittest.TestCase):
@@ -246,6 +246,15 @@ class Run(unittest.TestCase):
         s._calib_done()
         self.assertIsNone(s.lat_ms)
         self.assertEqual(s.calib_msg, "Repite: no se oyeron 6 golpes")
+
+    def test_negative_calibration_is_rejected(self):
+        s, _, _ = mk(exercise=2)
+        s.start()
+        for n in range(8):
+            s.on_played(60, 0.0, 0.0, 100.0 + n - 0.04)
+        s._calib_done()
+        self.assertIsNone(s.lat_ms)
+        self.assertEqual(s.calib_msg, "Repite: tocaste antes del clic")
 
     def test_degree_any_octave_and_run(self):
         s, _, path = mk(exercise=3, scale="min")
