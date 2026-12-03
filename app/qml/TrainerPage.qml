@@ -2,33 +2,34 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// "Aprender" tab (spec 006): rail | card + readout + neck. Keys: 1/2/3 exercise, Intro start/stop, Esc stop, Espacio skip, P progress.
+// "Aprender" tab (spec 006/007): the lesson map, or a lesson page (strip on top, card + tuner dial, neck).
+// Page keys: 1/2/3 exercise, Intro start/stop, Esc stop, Espacio skip, P progress, Alt+Left / Backspace back to the map.
 FocusScope {
     id: page
-    property bool compact: false
     focus: true
     onVisibleChanged: if (visible) forceActiveFocus()
     Keys.onPressed: (e) => {
+        if (trainer.lesson === "") return
         if (e.key >= Qt.Key_1 && e.key <= Qt.Key_3) trainer.choose(e.key - Qt.Key_0)
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { trainer.running ? trainer.stop() : (trainer.exercise > 0 && trainer.audio !== "error" && trainer.start()) }
         else if (e.key === Qt.Key_Escape) trainer.stop()
         else if (e.key === Qt.Key_Space) trainer.skip()
         else if (e.key === Qt.Key_P) trainer.toggleProgress()
+        else if (e.key === Qt.Key_Backspace || (e.key === Qt.Key_Left && (e.modifiers & Qt.AltModifier))) trainer.back()
         else return
         e.accepted = true
     }
-    RowLayout {
-        anchors.fill: parent; spacing: T.s3
-        TrainerRail { visible: !page.compact; compact: false; Layout.preferredWidth: 288; Layout.alignment: Qt.AlignTop }
-        Flickable {
-            id: fl
-            Layout.fillWidth: true; Layout.fillHeight: true
-            contentWidth: width; contentHeight: main.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { }
+    LessonMap { anchors.fill: parent; visible: trainer.lesson === "" }
+    Flickable {
+        id: fl
+        anchors.fill: parent
+        visible: trainer.lesson !== ""
+        contentWidth: width; contentHeight: main.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { }
         ColumnLayout {
             id: main
             width: fl.width; spacing: T.s3
-            TrainerRail { visible: page.compact; compact: true; Layout.fillWidth: true; Layout.preferredHeight: 48 }
+            TrainerRail { id: rail; Layout.fillWidth: true }
             InlineBar {
                 id: confirm
                 visible: false; Layout.fillWidth: true; text: "¿Borrar todo el progreso?"
@@ -36,17 +37,30 @@ FocusScope {
                 Btn { text: "Cancelar"; onClicked: confirm.visible = false }
                 Item { Layout.fillWidth: true }
             }
-            ExerciseCard { Layout.fillWidth: true; Layout.preferredHeight: 168; compact: page.compact; onAskReset: confirm.visible = true }
-            Readout { Layout.fillWidth: true; Layout.preferredHeight: 56 }
+            RowLayout {
+                id: cardRow
+                Layout.fillWidth: true; spacing: T.s3
+                ExerciseCard { Layout.fillWidth: true; Layout.preferredHeight: 220; onAskReset: confirm.visible = true }
+                Readout { compact: fl.width < T.w_medium; Layout.preferredWidth: implicitWidth; Layout.preferredHeight: implicitHeight; Layout.alignment: Qt.AlignTop }
+            }
             Text {
                 visible: trainer.wetHint; Layout.fillWidth: true
                 text: "Para practicar, usa un preset limpio (sin delay ni reverb)."
                 color: T.dim; font.pixelSize: T.font_small; font.family: T.font
             }
-            Neck { Layout.fillWidth: true; Layout.preferredHeight: implicitHeight }
-            Text { text: trainer.help; color: T.dim; font.pixelSize: T.font_small; font.family: T.font }
+            Neck {
+                id: neckv
+                // the neck takes the spare height (strings spread up to 1.5x), the rest stays below it
+                gap: Math.max(T.string_gap, Math.min(T.string_gap * 1.5, (fl.height - rail.height - cardRow.height - helpText.height - 4 * T.s3 - fixedH) / 6))
+                Layout.fillWidth: true; Layout.preferredHeight: implicitHeight
+                targets: trainer.targets; heat: trainer.heat; zone: trainer.zone; activeString: trainer.activeString
+                canPractice: !trainer.running && trainer.audio !== "error"
+                onInfo: (s, f) => trainer.posInfo(s, f)
+                onPractice: (s, f) => trainer.practice(s, f)
+                onResetPos: (s, f) => trainer.resetStats(s, f)
+            }
+            Text { id: helpText; text: trainer.help; color: T.dim; font.pixelSize: T.font_small; font.family: T.font }
             StatusPill { Layout.alignment: Qt.AlignLeft; text: ""; error: trainer.error !== ""; visible: trainer.error !== "" }
-        }
         }
     }
 }

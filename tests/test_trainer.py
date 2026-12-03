@@ -32,6 +32,19 @@ class Pure(unittest.TestCase):
         self.assertEqual(T.note_at(1, 24), 88)  # E6
         self.assertEqual(T.note_at(3, 12), 67)
 
+    def test_lesson_pct(self):
+        pos = {f"1:{i}": {"hit": 4, "miss": 0} for i in range(15)}
+        pos["2:0"], pos["2:1"] = {"hit": 2, "miss": 0}, {"hit": 3, "miss": 2}  # too few tries / too many misses
+        boxes = {f"pmin:{k}": {"clean": 1} for k in range(1, 7)}
+        boxes["pmin:7"] = {"clean": 0}
+        self.assertEqual(T.lesson_pct({"pos": pos, "scales": {"box": boxes}}), {"neck": 10, "scales": 8})
+        self.assertEqual(T.lesson_pct({"pos": {}}), {"neck": 0, "scales": 0})
+
+    def test_last_lesson_persists(self):
+        t, d = mk()
+        t.setLesson("neck")
+        self.assertEqual(T.Trainer(ChatStore(Path(d) / "t.json")).lesson, "neck")
+
     def test_positions(self):
         self.assertEqual(len(T.positions(12)), 78)
         self.assertEqual(len(T.positions(24)), 150)

@@ -129,14 +129,33 @@ class TrainerViewTests(unittest.TestCase):
         self.t = trainer.Trainer(ChatStore(tempfile.mktemp()), rng=random.Random(1), clock=lambda: self.now)
         self.now, self.v = 0, bridge.TrainerView(self.L, self.t)
 
+    def frames(self, f0, midi, n, quiet=False):
+        for _ in range(n):
+            self.L.t += 1024 / 48000
+            self.L.frame.emit(0.0 if quiet else f0, 0.0 if quiet else 0.95, 0.0 if quiet else 0.2, 4.0, 0 if quiet else midi)
+
     def test_readout_follows_frames(self):
-        self.L.frame.emit(110.0, 0.95, 0.2, 4.0, 45)
-        self.assertEqual((self.v.readout["name"], self.v.readout["octave"], self.v.readout["cents"]), ("La", 2, 4))
-        for _ in range(3):
-            self.L.frame.emit(0.0, 0.0, 0.0, 0.0, 0)
+        self.frames(110.0 * 2 ** (4 / 1200), 45, 4)
+        r = self.v.readout
+        self.assertEqual((r["name"], r["octave"], r["cents"], r["held"]), ("La", 2, 4, False))
+        self.frames(0, 0, 20, quiet=True)
         self.assertEqual(self.v.readout, {})
-        self.L.frame.emit(185.0, 0.95, 0.2, 0.0, 54)
+        self.frames(185.0, 54, 4)
         self.assertEqual(self.v.readout["name"], "Fa# / Solb")
+
+    def test_flicker_does_not_flip_and_judged_note_is_held(self):
+        self.frames(110.0, 45, 4)
+        names = set()
+        self.v.readoutChanged.connect(lambda: names.add(self.v.readout.get("name")))
+        for i in range(20):  # alternating neighbours
+            self.frames(116.5 if i % 2 else 110.0, 46 if i % 2 else 45, 1)
+        self.assertEqual(names - {"La"}, set())
+        self.v.choose(3)
+        self.v.start()
+        self.now = 500
+        self.L.played.emit(self.t.q["midi"], 0.0, 0.0)  # right answer: dial holds that note whatever is heard
+        self.assertTrue(self.v.readout["held"])
+        self.assertEqual(self.v.readout["octave"], self.t.q["midi"] // 12 - 1)
 
     def test_start_hit_next_and_listening(self):
         self.v.choose(3)
@@ -144,7 +163,7 @@ class TrainerViewTests(unittest.TestCase):
         q = self.v.question
         self.assertEqual(q["ex"], 3)
         self.now = 500
-        self.L.played.emit(self.t.q["midi"], 0.0)
+        self.L.played.emit(self.t.q["midi"], 0.0, 0.0)
         self.assertEqual(self.v.counters["hits"], 1)
         self.assertTrue(self.v.question["wait"])
         self.t._next()

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The question (or the empty / idle / done / progress states). Counters join the card in compact layouts.
+// The question (or the empty / idle / done / progress states). Feedback is colour/underline/shake; counters are glyph + number.
 Rectangle {
     id: card
     property bool compact: false
@@ -9,7 +9,8 @@ Rectangle {
     readonly property bool asking: trainer.running && q.ex !== undefined
     readonly property var fb: trainer.feedbackLine
     signal askReset()
-    implicitHeight: 168
+    implicitHeight: 220
+    Accessible.description: fb.text
     radius: T.r_plate; color: T.plate; border.color: T.plate_border
 
     function fmt(x) { return Number(x).toLocaleString(Qt.locale("es_ES"), "f", 1) + " s" }
@@ -42,6 +43,7 @@ Rectangle {
             Text { required property string modelData; text: modelData; color: T.dim; font.pixelSize: T.font_body; font.family: T.font }
         }
         Item { Layout.fillHeight: true }
+        Counters { }
         Text { visible: trainer.error !== ""; text: trainer.error; color: T.danger; font.pixelSize: T.font_small; font.family: T.font }
     }
     RowLayout {  // running
@@ -57,8 +59,23 @@ Rectangle {
             RowLayout {
                 spacing: T.s4
                 Text {
+                    id: askNote
                     visible: q.ex !== 3; text: q.name !== undefined ? q.name : ""
-                    color: T.text; font.pixelSize: T.font_hero; font.family: T.font; font.bold: true
+                    color: q.wait ? T.ok : T.text; font.pixelSize: T.font_jumbo; font.family: T.font; font.bold: true
+                    Behavior on color { enabled: T.motion; ColorAnimation { duration: T.dur_m } }
+                    Rectangle {  // wrong: underline
+                        visible: card.fb.kind === "wrong" && !q.wait
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                        height: 3; color: T.danger
+                    }
+                    SequentialAnimation on x {
+                        id: shake
+                        running: false
+                        NumberAnimation { to: 6; duration: T.dur_l / 8 }
+                        NumberAnimation { to: -6; duration: T.dur_l / 4 }
+                        NumberAnimation { to: 6; duration: T.dur_l / 4 }
+                        NumberAnimation { to: 0; duration: T.dur_l / 4 }
+                    }
                 }
                 Text {
                     visible: q.ex === 1; text: "en la " + q.ord + " cuerda"; color: T.text
@@ -71,12 +88,7 @@ Rectangle {
             }
             Text { visible: q.ex !== 3; text: q.letter !== undefined ? q.letter : ""; color: T.dim; font.pixelSize: T.font_body; font.family: T.font }
             Item { Layout.fillHeight: true }
-            Text {
-                visible: fb.text !== ""
-                text: (fb.kind === "wrong" ? T.glyphs.error : T.glyphs.ok) + "  " + fb.text
-                color: fb.kind === "wrong" ? T.danger : fb.kind === "ok" ? T.ok : T.dim
-                font.pixelSize: T.font_body; font.family: T.font
-            }
+            Counters { }
         }
         ColumnLayout {
             Layout.alignment: Qt.AlignTop | Qt.AlignRight; spacing: T.s2
@@ -91,16 +103,23 @@ Rectangle {
             }
         }
     }
-    Row {  // compact: counters inside the card
-        visible: card.compact && !trainer.progress
-        anchors { right: parent.right; bottom: parent.bottom; margins: T.s3 }
-        spacing: T.s4
+    Connections {
+        target: trainer
+        function onChanged() { if (T.motion && card.fb.kind === "wrong" && card.fb.n !== card.lastN) shake.restart(); card.lastN = card.fb.n || 0 }
+    }
+    property int lastN: 0
+    component Counters: Row {
+        spacing: T.s5
         Repeater {
-            model: [["Aciertos", trainer.counters.hits], ["Fallos", trainer.counters.misses], ["Racha", trainer.counters.streak]]
-            Column {
+            model: [[T.glyphs.ok, trainer.counters.hits, "Aciertos", T.ok], [T.glyphs.error, trainer.counters.misses, "Fallos", T.danger], [T.glyphs.streak, trainer.counters.streak, "Racha", T.warn]]
+            Row {
                 required property var modelData
-                Text { text: modelData[1]; color: T.text; font.pixelSize: T.font_title; font.family: T.font; anchors.horizontalCenter: parent.horizontalCenter }
-                Text { text: modelData[0]; color: T.dim; font.pixelSize: T.font_small; font.family: T.font }
+                spacing: T.s2
+                Accessible.name: modelData[2] + " " + modelData[1]
+                Text { text: modelData[0]; color: modelData[3]; font.family: T.icon_font; font.pixelSize: T.font_title; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: modelData[1]; color: T.text; font.pixelSize: T.font_title; font.family: T.font; anchors.verticalCenter: parent.verticalCenter }
+                HoverHandler { id: hh }
+                Tip { text: modelData[2]; visible: hh.hovered }
             }
         }
     }

@@ -58,6 +58,13 @@ def judge_every(s, pc, midi, zone, found):
     return ("again", f) if kind == "hit" and f in found else (kind, f)
 
 
+def lesson_pct(data):
+    """Lesson map progress (%): neck = positions (of 150) with >= 3 tries and >= 80 % hits; scales = boxes (of 71) with a clean run."""
+    ok = sum(1 for v in data.get("pos", {}).values() if v.get("hit", 0) + v.get("miss", 0) >= 3 and v.get("hit", 0) >= 0.8 * (v.get("hit", 0) + v.get("miss", 0)))
+    boxes = sum(1 for v in data.get("scales", {}).get("box", {}).values() if isinstance(v, dict) and v.get("clean", 0) >= 1)
+    return {"neck": round(100 * ok / 150), "scales": round(100 * boxes / 71)}
+
+
 def judge_dot(s, f, midi):
     return "hit" if midi == note_at(s, f) else "wrong"
 
@@ -99,7 +106,7 @@ class Trainer(QObject):
         meta = self.data.setdefault("meta", {})
         self.exercise, self.zone, self.notes = meta.get("exercise", 0), meta.get("zone", 12), meta.get("notes", "nat")
         self.strings = sorted(meta.get("strings", [1, 2, 3, 4, 5, 6]))
-        self.best, self.error = meta.get("best", 0), ""
+        self.best, self.error, self.lesson = meta.get("best", 0), "", meta.get("lesson", "")
         self.running, self.q, self.last, self.summary, self.first = False, None, None, "", None
         self.hits = self.misses = self.streak = 0
         self.rings, self.done_found = [], []  # rings: (s, f) of a wrong note; done_found: found positions kept on screen after exercise 2
@@ -115,7 +122,7 @@ class Trainer(QObject):
                 and all(re.fullmatch(r"[1-6]:\d+", k) and isinstance(v, dict) and all(isinstance(v.get(x, 0), int) for x in ("hit", "miss", "ms"))
                         for k, v in pos.items())
                 and isinstance(meta.get("exercise", 0), int) and meta.get("zone", 12) in (12, 24) and meta.get("notes", "nat") in ("nat", "all")
-                and isinstance(meta.get("best", 0), int)
+                and isinstance(meta.get("best", 0), int) and isinstance(meta.get("lesson", ""), str)
                 and isinstance(meta.get("strings", [1]), list) and bool(meta.get("strings", [1]))
                 and all(type(x) is int and 1 <= x <= 6 for x in meta.get("strings", [1])))
 
@@ -151,6 +158,8 @@ class Trainer(QObject):
     # ---- settings
     def _meta(self):
         self.data["meta"].update(best=self.best, zone=self.zone, notes=self.notes, exercise=self.exercise, strings=self.strings)
+        if self.lesson:
+            self.data["meta"]["lesson"] = self.lesson
 
     def _save(self):
         self._meta()
@@ -159,6 +168,11 @@ class Trainer(QObject):
             self.error = ""
         except OSError as e:
             self.error = f"No se pudo guardar el progreso: {e.strerror or e}"
+
+    def setLesson(self, lesson):
+        """Remember the last opened block (map "Continuar")."""
+        self.lesson = lesson
+        self._save()
 
     @pyqtSlot(int)
     def choose(self, ex):
@@ -263,7 +277,7 @@ class Trainer(QObject):
             self._record(*self.last, False)
             self.changed.emit()
 
-    def on_played(self, midi, cents=0.0, now=None):
+    def on_played(self, midi, cents=0.0, lag=0.0, now=None):  # lag (onset delay, s) is for the scales model; judging here ignores it
         q = self.q
         if not (self.running and q) or q["wait"]:
             return

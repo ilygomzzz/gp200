@@ -3,6 +3,7 @@ import copy
 
 from PyQt6.QtCore import QObject, QVariant, pyqtProperty, pyqtSignal, pyqtSlot
 
+import audio
 import trainer as tr
 from art import art_for, cable_path, unit_key
 from chat import system_prompt
@@ -330,37 +331,58 @@ class ChatView(QObject):
             self.hub.reset(self.key)
 
 
+LESSONS = (("neck", "Mástil"), ("scales", "Escalas"), ("chords", "Acordes"), ("tech", "Técnicas"), ("ear", "Oído"), ("compose", "Componer"))
+OPEN = ("neck", "scales")  # stations drawn open on the map
+PAGES = ("neck",)  # lessons that have a page so far (spec 007 phase B adds "scales")
+
+
 class TrainerView(QObject):
-    """Spec 006: QML adapter over `audio.Listener` + `trainer.Trainer`. Holds only view state (progress toggle, last readout, last feedback)."""
-    changed, readoutChanged = pyqtSignal(), pyqtSignal()
+    """Spec 006/007: QML adapter over `audio.Listener` + `trainer.Trainer`. Holds only view state (map/page, progress toggle, readout filter, last feedback)."""
+    changed, readoutChanged, lessonChanged = pyqtSignal(), pyqtSignal(), pyqtSignal()
     HELP = "Se comprueba la nota, no la cuerda."
 
     def __init__(self, listener, trainer):
         super().__init__()
         self.l, self.t = listener, trainer
-        self._progress, self._readout, self._fb, self._help, self._quiet = False, {}, {"kind": "", "text": ""}, self.HELP, 0
-        listener.stateChanged.connect(lambda _: self.changed.emit())
+        self._progress, self._readout, self._fb, self._help = False, {}, {"kind": "", "text": ""}, self.HELP
+        self._lesson, self._judged, self.filter = "", False, audio.ReadoutFilter()
+        listener.stateChanged.connect(self._state)
         listener.frame.connect(self._frame)
-        listener.played.connect(trainer.on_played)
+        listener.played.connect(self._played)
         trainer.changed.connect(self.changed)
         trainer.feedback.connect(self._feedback)
 
-    def _frame(self, f0, conf, rms, cents, midi):
-        if f0 > 0 and conf >= 0.8:
-            self._quiet, n = 0, tr.note_name(midi)
+    def _state(self, _):
+        self.filter = audio.ReadoutFilter()  # the listener's clock restarts with each capture
+        self._show({})
+        self.changed.emit()
+
+    def _show(self, r):
+        """r = filter output (None = unchanged) -> the readout dict the QML dial binds to."""
+        if r is None:
+            return
+        if r:
+            n = tr.note_name(r["midi"])
             sharp = n[0][-1] == "#"
-            alt = tr.note_name(midi, True) if sharp else n
+            alt = tr.note_name(r["midi"], True) if sharp else n
             r = {"name": f"{n[0]} / {alt[0]}" if sharp else n[0], "letter": f"{n[1]} / {alt[1]}" if sharp else n[1], "octave": n[2],
-                 "cents": round(cents), "hz": round(f0, 1)}
-        else:
-            self._quiet += 1
-            r = {} if self._quiet >= 3 else self._readout
+                 "cents": r["cents"], "hz": r["hz"], "held": r["held"]}
         if r != self._readout:
             self._readout = r
             self.readoutChanged.emit()
 
+    def _frame(self, f0, conf, rms, cents, midi):
+        self._show(self.filter.push(f0, conf, rms, self.l.t))
+
+    def _played(self, midi, cents, lag):
+        self._judged = False
+        self.t.on_played(midi, cents, lag)
+        if self._judged:  # right or wrong: the dial keeps the judged note for 500 ms
+            self._show(self.filter.hold(midi, self.l.t))
+
     def _feedback(self, kind, text):
-        self._fb = {"kind": kind, "text": text}
+        self._judged = self._judged or kind in ("ok", "wrong")
+        self._fb = {"kind": kind, "text": text, "n": self._fb.get("n", 0) + 1}
         self.changed.emit()
 
     @pyqtProperty(str, notify=changed)
@@ -368,6 +390,33 @@ class TrainerView(QObject):
 
     @pyqtProperty("QVariantMap", notify=readoutChanged)
     def readout(self): return self._readout
+
+    @pyqtProperty(str, notify=lessonChanged)  # own signal: Main.qml's `listening` binding must not re-run on every audio state change
+    def lesson(self): return self._lesson  # "" = lesson map
+
+    @pyqtProperty(str, notify=changed)
+    def lastLesson(self): return self.t.lesson if self.t.lesson in PAGES else ""
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def lessons(self):
+        pct = tr.lesson_pct(self.t.data)
+        return [{"id": i, "name": n, "open": i in OPEN, "pct": pct.get(i, 0)} for i, n in LESSONS]
+
+    @pyqtSlot(str)
+    def openLesson(self, lesson):
+        if lesson in PAGES:
+            self._lesson = lesson
+            self.t.setLesson(lesson)
+            self.lessonChanged.emit()
+            self.changed.emit()
+
+    @pyqtSlot()
+    def back(self):
+        if self._lesson:
+            self.t.stop()
+            self._lesson, self._progress = "", False
+            self.lessonChanged.emit()
+            self.changed.emit()
 
     @pyqtProperty(bool, constant=True)
     def wetHint(self): return tr.WET_SOURCE
@@ -450,7 +499,7 @@ class TrainerView(QObject):
 
     @pyqtSlot()
     def start(self):
-        self._progress, self._fb = False, {"kind": "", "text": ""}
+        self._progress, self._fb = False, {"kind": "", "text": "", "n": self._fb.get("n", 0)}
         self.t.start()
 
     @pyqtSlot()

@@ -74,16 +74,16 @@ class Onset:
 
 class NoteTracker:
     """Frames -> one event per plucked note: after an onset the pitch must stay within +-40 c of itself for 3 hops;
-    then `push` returns (midi, cents, t) once. A ringing string never re-fires, even if its pitch drifts: only a new
+    then `push` returns (midi, cents, t, t_onset) once. A ringing string never re-fires, even if its pitch drifts: only a new
     pluck (onset) does."""
 
     def __init__(self, hop_s=HOP / SR):
         self.onset, self.armed, self.cand, self.cnt, self.hop_s = Onset(hop_s), False, None, 0, hop_s
-        self.since = 0
+        self.since, self.t_onset = 0, 0.0
 
     def push(self, f0, conf, rms, t):
         if self.onset.push(rms, t):
-            self.armed, self.cand, self.cnt, self.since = True, None, 0, 0
+            self.armed, self.cand, self.cnt, self.since, self.t_onset = True, None, 0, 0, t
         if conf < 0.8 or f0 <= 0 or rms < self.onset.floor:
             self.cand, self.cnt = None, 0
             self.since += 1
@@ -98,8 +98,64 @@ class NoteTracker:
         self.since += 1
         if self.cnt >= 3 and self.armed:
             self.armed = False
-            return midi, cents, t
+            return midi, cents, t, self.t_onset
         return None
+
+
+class ReadoutFilter:
+    """Steadies the tuner readout (spec 007). `push(f0, conf, rms, t)` per hop and `hold(midi, t)` -> dict | None (None = unchanged):
+    {} nothing shown, else {midi, cents (int), hz, held}. The note name changes only after 4 hops (~64 ms) of a new candidate;
+    cents = median of the last 5 hops of the shown note, then EMA; silence clears after 250 ms; `hold` pins a judged note for 500 ms."""
+    STABLE_HOPS, SILENCE_S, HOLD_S, ALPHA, MED = 4, 0.25, 0.5, 0.35, 5
+
+    def __init__(self):
+        self.shown = self.cand = self.ema = None
+        self.n, self.hist, self.last_voiced, self.hold_until, self.sent = 0, [], -1e9, -1e9, (None, 0, False)
+
+    def _set(self, midi):
+        self.shown, self.hist, self.ema = midi, [], None
+
+    def hold(self, midi, t):
+        self.hold_until, self.cand, self.n = t + self.HOLD_S, None, 0
+        if self.shown != midi:
+            self._set(midi)
+        return self._out(t)
+
+    def push(self, f0, conf, rms, t):
+        held = t < self.hold_until
+        if conf >= 0.8 and f0 > 0 and rms >= 0.004:
+            self.last_voiced = t
+            midi, cents = note_of(f0)
+            exact = midi + cents / 100.0
+            if self.shown is not None and abs(exact - self.shown) < 0.55:  # hysteresis: a note near a boundary stays put (margin within the +-50 c clamp)
+                self.cand, self.n = None, 0
+                self.hist = (self.hist + [(100.0 * (exact - self.shown), f0)])[-self.MED:]
+                c = float(np.median([h[0] for h in self.hist]))
+                self.ema = c if self.ema is None else self.ema + self.ALPHA * (c - self.ema)
+            elif not held:
+                self.n = self.n + 1 if midi == self.cand else 1
+                self.cand = midi
+                if self.n >= self.STABLE_HOPS:
+                    self._set(midi)
+                    self.cand, self.n = None, 0
+                    self.hist, self.ema = [(cents, f0)], cents
+        else:
+            self.cand, self.n = None, 0
+            if not held and self.shown is not None and t - self.last_voiced >= self.SILENCE_S:
+                self._set(None)
+        return self._out(t)
+
+    def _out(self, t):
+        held = t < self.hold_until
+        cents = 0 if self.ema is None else int(round(max(-50.0, min(50.0, self.ema))))
+        key = (self.shown, cents, held and self.shown is not None)
+        if key == self.sent:
+            return None
+        self.sent = key
+        if self.shown is None:
+            return {}
+        hz = float(np.median([h[1] for h in self.hist])) if self.hist else midi_hz(self.shown)
+        return {"midi": self.shown, "cents": cents, "hz": round(hz, 1), "held": key[2]}
 
 
 def chroma(x, sr=SR):
@@ -139,10 +195,10 @@ except ImportError:  # pure part stays importable without Qt
 
 if QObject is not None:
     class Listener(QObject):
-        """Owns pw-record. Signals: frame(f0, conf, rms, cents, midi) every hop, played(midi, cents) once per plucked note,
+        """Owns pw-record. Signals: frame(f0, conf, rms, cents, midi) every hop, played(midi, cents, lag) once per plucked note (lag = seconds since the onset),
         stateChanged('off'|'on'|'error'). `feed()` pushes samples without a process (tests/shots)."""
         frame = pyqtSignal(float, float, float, float, int)
-        played = pyqtSignal(int, float)
+        played = pyqtSignal(int, float, float)
         stateChanged = pyqtSignal(str)
 
         def __init__(self, program="pw-record", check=True, parent=None):
@@ -239,5 +295,5 @@ if QObject is not None:
                 self.frame.emit(f0, conf, rms, cents, midi)
                 ev = self.tracker.push(f0, conf, rms, self.t)
                 if ev:
-                    self.played.emit(ev[0], ev[1])
+                    self.played.emit(ev[0], ev[1], ev[2] - ev[3])
                 self.ring = self.ring[HOP:]

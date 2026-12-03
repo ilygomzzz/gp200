@@ -73,6 +73,10 @@ class Polish(unittest.TestCase):
         t = theme.qml_tokens()
         for k in "neck_wood neck_wood_hi inlay string_plain font_hero fret_min string_gap open_w dot neck_out_op".split():
             self.assertIn(k, t)
+        for k in "font_jumbo map_node map_node_c map_gap map_ring tuner_w tuner_h tuner_w_c tuner_h_c in_tune_c on_time_ms lane_ms root scale_dot early late dot_small box_band_op".split():
+            self.assertIn(k, t)
+        for k in "neck scales chords tech ear compose back streak beat".split():
+            self.assertIn(k, t["glyphs"])
         for k in "face_hi face_lo nameplate led_off track_on_face tick knob_face face_max_h r_unit track_code".split():
             self.assertIn(k, t)
         self.assertEqual(t["font_desc"], t["font_small"])
@@ -123,6 +127,9 @@ class QmlSmoke(unittest.TestCase):
         for ex in (1, 2, 3):
             tview.choose(ex)
         tview.toggleProgress()
+        tview.openLesson("neck")
+        app.processEvents()
+        tview.back()
         app.processEvents()
         self.assertEqual(warnings, [])
 

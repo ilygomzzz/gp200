@@ -25,7 +25,10 @@ glyphs = {  # nf-md-*, codepoints read from the installed JetBrainsMono Nerd Fon
     "PRE": 0xF013F, "WAH": 0xF0F52, "DST": 0xF140B, "AMP": 0xF0030, "NR": 0xF0581, "CAB": 0xF04C3, "EQ": 0xF0EA2,
     "MOD": 0xF095B, "DLY": 0xF0456, "RVB": 0xF078D, "VOL": 0xF057E,
     "app": 0xF02C4, "search": 0xF0349, "reload": 0xF0450, "power": 0xF0425, "lock": 0xF033E, "ok": 0xF05E0,
-    "busy": 0xF0996, "error": 0xF0028, "new_chat": 0xF140F, "send": 0xF048A, "chat": 0xF0B79, "empty": 0xF02C5}
+    "busy": 0xF0996, "error": 0xF0028, "new_chat": 0xF140F, "send": 0xF048A, "chat": 0xF0B79, "empty": 0xF02C5,
+    # spec 007 lesson map / counters
+    "neck": 0xF0771, "scales": 0xF0CB9, "chords": 0xF0386, "tech": 0xF05B7, "ear": 0xF0387, "compose": 0xF03EB,
+    "back": 0xF004D, "streak": 0xF0238, "beat": 0xF07DA}
 glyphs = {k: chr(v) for k, v in glyphs.items()}
 s1, s2, s3, s4, s5, s6 = 4, 8, 12, 16, 24, 32
 r_plate, r_card, r_tile, r_pill, r_unit = 20, 8, 12, 999, 12
@@ -72,6 +75,13 @@ tex_tolex, tex_powder, tex_brushed, tex_grille, tex_tread, tex_mat, tex_shadow, 
 neck_wood, neck_wood_hi = "#3b2619", "#5a3a26"
 inlay, string_plain = chassis["cream"]["face"], metal
 font_hero, fret_min, string_gap, open_w, dot, neck_out_op = 48, 32, 36, 40, 24, 0.35
+# spec 007: lesson map, tuner dial, scale marks (colours are references to existing tokens)
+font_jumbo = 64
+map_node, map_node_c, map_gap, map_ring = 120, 96, 160, 6
+tuner_w, tuner_h, tuner_w_c, tuner_h_c = 320, 240, 240, 192
+in_tune_c, on_time_ms, lane_ms = 5, 50, 200
+root, scale_dot, early, late = meter_hi, inlay, meter_lo, warn
+dot_small, box_band_op = 12, 0.12
 stage_w, stage_h, chip_h = 1600, 520, 32
 cable_hi, cable_shadow, sel_pool, ghost_op = "#4a4d55", "#000000aa", 0.35, 0.4  # rendered-art cables / selection light pool / ghost units
 render_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "render")
@@ -125,7 +135,8 @@ def qml_tokens():
              "s5 s6 r_plate r_card r_tile r_pill glass bg glass_alpha chassis_base cable jack metal metal_dark knob_cap knob_cap_hi "
              "knob_skirt knob_knurl ink_dark fx bevel_hi shadow scrim pilot ok meter_lo meter_hi font_value cell_w cell_h cell_gap knob_big knob_mini "
              "w_wide w_medium motion face_hi face_lo nameplate led_off track_on_face tick knob_face face_max_h r_unit track_code chassis stage_wall stage_wall_hi stage_mat stage_horizon board_tolex rail "
-             "tex_tolex tex_powder tex_brushed tex_grille tex_tread tex_mat tex_shadow tex_spot stage_w stage_h chip_h cable_hi cable_shadow sel_pool ghost_op neck_wood neck_wood_hi inlay string_plain font_hero fret_min string_gap open_w dot neck_out_op").split()
+             "tex_tolex tex_powder tex_brushed tex_grille tex_tread tex_mat tex_shadow tex_spot stage_w stage_h chip_h cable_hi cable_shadow sel_pool ghost_op neck_wood neck_wood_hi inlay string_plain font_hero fret_min string_gap open_w dot neck_out_op "
+             "font_jumbo map_node map_node_c map_gap map_ring tuner_w tuner_h tuner_w_c tuner_h_c in_tune_c on_time_ms lane_ms root scale_dot early late dot_small box_band_op").split()
     out = {n: _qml(globals()[n]) for n in names}
     out["tex_dir"] = QUrl.fromLocalFile(tex_dir).toString() + "/"
     out["render_dir"] = QUrl.fromLocalFile(render_dir).toString() + "/"
