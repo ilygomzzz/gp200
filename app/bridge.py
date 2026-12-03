@@ -3,6 +3,7 @@ import copy
 
 from PyQt6.QtCore import QObject, QVariant, pyqtProperty, pyqtSignal, pyqtSlot
 
+import trainer as tr
 from art import art_for, cable_path, unit_key
 from chat import system_prompt
 from model import effects_for, free_slots, g, slot_matches, snap_label
@@ -327,3 +328,172 @@ class ChatView(QObject):
     def reset(self):
         if self.session and not self.locked:
             self.hub.reset(self.key)
+
+
+class TrainerView(QObject):
+    """Spec 006: QML adapter over `audio.Listener` + `trainer.Trainer`. Holds only view state (progress toggle, last readout, last feedback)."""
+    changed, readoutChanged = pyqtSignal(), pyqtSignal()
+    HELP = "Se comprueba la nota, no la cuerda."
+
+    def __init__(self, listener, trainer):
+        super().__init__()
+        self.l, self.t = listener, trainer
+        self._progress, self._readout, self._fb, self._help, self._quiet = False, {}, {"kind": "", "text": ""}, self.HELP, 0
+        listener.stateChanged.connect(lambda _: self.changed.emit())
+        listener.frame.connect(self._frame)
+        listener.played.connect(trainer.on_played)
+        trainer.changed.connect(self.changed)
+        trainer.feedback.connect(self._feedback)
+
+    def _frame(self, f0, conf, rms, cents, midi):
+        if f0 > 0 and conf >= 0.8:
+            self._quiet, n = 0, tr.note_name(midi)
+            sharp = n[0][-1] == "#"
+            alt = tr.note_name(midi, True) if sharp else n
+            r = {"name": f"{n[0]} / {alt[0]}" if sharp else n[0], "letter": f"{n[1]} / {alt[1]}" if sharp else n[1], "octave": n[2],
+                 "cents": round(cents), "hz": round(f0, 1)}
+        else:
+            self._quiet += 1
+            r = {} if self._quiet >= 3 else self._readout
+        if r != self._readout:
+            self._readout = r
+            self.readoutChanged.emit()
+
+    def _feedback(self, kind, text):
+        self._fb = {"kind": kind, "text": text}
+        self.changed.emit()
+
+    @pyqtProperty(str, notify=changed)
+    def audio(self): return self.l.state
+
+    @pyqtProperty("QVariantMap", notify=readoutChanged)
+    def readout(self): return self._readout
+
+    @pyqtProperty(bool, constant=True)
+    def wetHint(self): return tr.WET_SOURCE
+
+    @pyqtProperty(int, notify=changed)
+    def exercise(self): return self.t.exercise
+
+    @pyqtProperty(bool, notify=changed)
+    def running(self): return self.t.running
+
+    @pyqtProperty(int, notify=changed)
+    def zone(self): return self.t.zone
+
+    @pyqtProperty(str, notify=changed)
+    def notes(self): return self.t.notes
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def strings(self): return self.t.strings
+
+    @pyqtProperty(bool, notify=changed)
+    def progress(self): return self._progress
+
+    @pyqtProperty(str, notify=changed)
+    def summary(self): return self.t.summary
+
+    @pyqtProperty(str, notify=changed)
+    def error(self): return self.t.error
+
+    @pyqtProperty("QVariantMap", notify=changed)
+    def feedbackLine(self): return self._fb
+
+    @pyqtProperty(float, notify=changed)
+    def elapsed(self): return self.t.elapsed()
+
+    @pyqtProperty("QVariantMap", notify=changed)
+    def counters(self): return {"hits": self.t.hits, "misses": self.t.misses, "streak": self.t.streak, "best": self.t.best}
+
+    @pyqtProperty("QVariantMap", notify=changed)
+    def question(self):
+        q = self.t.q
+        if not q:
+            return {}
+        out = {"ex": q["ex"], "name": q["name"][0], "letter": q["name"][1], "s": q["s"], "ord": tr.ordinal(q["s"]), "wait": q["wait"]}
+        if q["ex"] == 2:
+            out["count"] = f"Cuerda {tr.ordinal(q['s'])}: {len(q['found'])} de {len(q['need'])}"
+        return out
+
+    @pyqtProperty(int, notify=changed)
+    def activeString(self):
+        q = self.t.q
+        return q["s"] if q and q["ex"] in (1, 2) else 0
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def targets(self):
+        q, out = self.t.q, []
+        if q and q["ex"] == 3:
+            out.append({"s": q["s"], "f": q["f"], "kind": "dot"})
+        if q and q["ex"] == 2:
+            for s in q["done"]:
+                out += [{"s": s, "f": f, "kind": "found"} for f in range(self.t.zone + 1) if tr.note_at(s, f) % 12 == q["pc"]]
+            out += [{"s": q["s"], "f": f, "kind": "found"} for f in q["found"]]
+        if q and q.get("wait") and q.get("hit"):
+            out.append({"s": q["hit"][0], "f": q["hit"][1], "kind": "found"})
+        if not q:
+            out += [{"s": s, "f": f, "kind": "found"} for s, f in self.t.done_found]
+        out += [{"s": s, "f": f, "kind": "ring"} for s, f in self.t.rings]
+        return out
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def heat(self): return self.t.heat() if self._progress else []
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def weakest(self): return self.t.weakest()
+
+    @pyqtProperty(str, notify=changed)
+    def help(self): return self._help
+
+    @pyqtSlot(int)
+    def choose(self, ex): self.t.choose(ex)
+
+    @pyqtSlot()
+    def start(self):
+        self._progress, self._fb = False, {"kind": "", "text": ""}
+        self.t.start()
+
+    @pyqtSlot()
+    def stop(self): self.t.stop()
+
+    @pyqtSlot()
+    def skip(self): self.t.skip()
+
+    @pyqtSlot(int)
+    def setZone(self, z): self.t.setZone(z)
+
+    @pyqtSlot(str)
+    def setNotes(self, n): self.t.setNotes(n)
+
+    @pyqtSlot(int)
+    def toggleString(self, s): self.t.toggleString(s)
+
+    @pyqtSlot(int, int)
+    def practice(self, s, f):
+        self._progress = False
+        self.t.practice(s, f)
+
+    @pyqtSlot(int, int)
+    def resetStats(self, s=0, f=0): self.t.resetStats(s, f)
+
+    @pyqtSlot()
+    def toggleProgress(self):
+        if not self.t.running:
+            self._progress = not self._progress
+            self.changed.emit()
+
+    @pyqtSlot(int, int)
+    def posInfo(self, s, f):
+        n, st = tr.note_name(tr.note_at(s, f)), self.t.stats.get(tr.key(s, f))
+        extra = f": {st['hit']} de {st['hit'] + st['miss']}" if st and st["hit"] + st["miss"] else ""
+        self._help = f"{n[0]} {n[2]} ({n[1]}), {tr.ordinal(s)} cuerda traste {f}{extra}"
+        self.changed.emit()
+
+    @pyqtSlot()
+    def retry(self):
+        self.l.stop()
+        self.l.start()
+
+    @pyqtSlot(bool)
+    def setListening(self, on):
+        self.l.start() if on else self.l.stop()

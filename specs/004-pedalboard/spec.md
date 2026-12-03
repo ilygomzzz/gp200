@@ -48,8 +48,7 @@ Same app, same model, same behaviour, but the view becomes a live rig, drawn by 
 - Tabs → preset (now 005), guitar trainer (now 006), SnapTone screen (later).
 
 ## Roadmap renumbering (needs user OK)
-004 pedalboard (this), 005 tabs→preset, 006 guitar trainer (reuses this spec's `app/audio.py` pitch
-detection), SnapTone screen later. `CLAUDE.md` roadmap line updated by the implementer.
+004 pedalboard (this), 005 tabs→preset, 006 guitar trainer (built first; it created `app/audio.py`, which this spec's phase 3 reuses for meter/tuner), SnapTone screen later. `CLAUDE.md` roadmap line updated by the implementer.
 
 ## Acceptance criteria
 Shots go to `specs/004-pedalboard/shots/`. Shots are taken from a real window (Hyprland, fake pedal) with

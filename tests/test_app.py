@@ -71,6 +71,8 @@ def contrast(fg, bg):
 class Polish(unittest.TestCase):
     def test_new_tokens_exported(self):
         t = theme.qml_tokens()
+        for k in "neck_wood neck_wood_hi inlay string_plain font_hero fret_min string_gap open_w dot neck_out_op".split():
+            self.assertIn(k, t)
         for k in "face_hi face_lo nameplate led_off track_on_face tick knob_face face_max_h r_unit track_code".split():
             self.assertIn(k, t)
         self.assertEqual(t["font_desc"], t["font_small"])
@@ -106,15 +108,21 @@ class QmlSmoke(unittest.TestCase):
         hub = a.ChatHub(p, a.ChatStore(tempfile.mktemp()))
         wb = model.Workbench(p)
         board = bridge.Board(wb)
+        import audio, trainer
+        tview = bridge.TrainerView(audio.Listener(check=False), trainer.Trainer(a.ChatStore(tempfile.mktemp())))
         eng, warnings = QQmlApplicationEngine(), []
         eng.warnings.connect(lambda ws: warnings.extend(w.toString() for w in ws))
         ctx = eng.rootContext()
         for n, o in (("T", theme.qml_tokens()), ("R", __import__("art").load_manifest(theme.render_dir + "/manifest.json")), ("board", board), ("slotChat", bridge.ChatView(hub, wb)),
-                     ("globalChat", bridge.ChatView(hub, wb, True)), ("pedal", p)):
+                     ("globalChat", bridge.ChatView(hub, wb, True)), ("pedal", p), ("trainer", tview)):
             ctx.setContextProperty(n, o)
         eng.load(QUrl.fromLocalFile(str(gp200_app.QML)))
         self.assertTrue(eng.rootObjects())
         board.openSlot(100)
+        app.processEvents()
+        for ex in (1, 2, 3):
+            tview.choose(ex)
+        tview.toggleProgress()
         app.processEvents()
         self.assertEqual(warnings, [])
 

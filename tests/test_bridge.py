@@ -117,6 +117,44 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(hub.send.call_args.args[2], __import__("chat").SYSTEM)
 
 
+@unittest.skipIf(bridge is None, "PyQt6 not installed")
+class TrainerViewTests(unittest.TestCase):
+    def setUp(self):
+        import random, tempfile
+        import audio
+        import trainer
+        from chat import ChatStore
+        QCoreApplication.instance() or QCoreApplication([])
+        self.L = audio.Listener(check=False)
+        self.t = trainer.Trainer(ChatStore(tempfile.mktemp()), rng=random.Random(1), clock=lambda: self.now)
+        self.now, self.v = 0, bridge.TrainerView(self.L, self.t)
+
+    def test_readout_follows_frames(self):
+        self.L.frame.emit(110.0, 0.95, 0.2, 4.0, 45)
+        self.assertEqual((self.v.readout["name"], self.v.readout["octave"], self.v.readout["cents"]), ("La", 2, 4))
+        for _ in range(3):
+            self.L.frame.emit(0.0, 0.0, 0.0, 0.0, 0)
+        self.assertEqual(self.v.readout, {})
+        self.L.frame.emit(185.0, 0.95, 0.2, 0.0, 54)
+        self.assertEqual(self.v.readout["name"], "Fa# / Solb")
+
+    def test_start_hit_next_and_listening(self):
+        self.v.choose(3)
+        self.v.start()
+        q = self.v.question
+        self.assertEqual(q["ex"], 3)
+        self.now = 500
+        self.L.played.emit(self.t.q["midi"], 0.0)
+        self.assertEqual(self.v.counters["hits"], 1)
+        self.assertTrue(self.v.question["wait"])
+        self.t._next()
+        self.assertFalse(self.v.question["wait"])
+        self.v.setListening(True)
+        self.assertEqual(self.L.state, "on")
+        self.v.setListening(False)
+        self.assertEqual(self.L.state, "off")
+
+
 if __name__ == "__main__":
     unittest.main()
 

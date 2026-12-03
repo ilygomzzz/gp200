@@ -24,9 +24,13 @@ ApplicationWindow {
     Rectangle { anchors.fill: parent; color: T.bg }
     Shortcut { sequence: "Ctrl+1"; onActivated: bar.tab = 0 }
     Shortcut { sequence: "Ctrl+2"; onActivated: bar.tab = 1 }
+    Shortcut { sequence: "Ctrl+3"; onActivated: bar.tab = 2 }
     Shortcut { sequence: "Ctrl+S"; onActivated: if (board.dirty && !board.factory && board.busy === "") board.save() }
     Shortcut { sequence: "Ctrl+B"; enabled: win.compact; onActivated: slotDrawer.opened ? slotDrawer.close() : slotDrawer.open() }
     Shortcut { sequence: "Ctrl+J"; enabled: !win.wide; onActivated: chatDrawer.opened ? chatDrawer.close() : chatDrawer.open() }
+    // the trainer listens only while this window is visible, not minimised and the Aprender tab is shown
+    readonly property bool listening: visible && visibility !== ApplicationWindow.Minimized && bar.tab === 2
+    onListeningChanged: trainer.setListening(listening)
     onSlotsDockedChanged: if (slotsDocked) slotDrawer.close()
     onWideChanged: if (wide) chatDrawer.close()
 
@@ -98,6 +102,7 @@ ApplicationWindow {
                 Item { id: rightDock; visible: win.wide; Layout.preferredWidth: 360; Layout.fillHeight: true }
             }
             ChatPane { view: globalChat }
+            TrainerPage { compact: win.compact }
         }
     }
 

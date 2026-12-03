@@ -27,7 +27,7 @@ Invariants every app spec respects (PyQt6 + Qt Quick app in `app/`). Changing an
 - Drag-and-drop, keyboard and context menus do the same thing (no action only reachable by drag).
 - Chat with Claude: one conversation per context (global or per slot); tools limited to the gp200 CLI + repo files; the current context (slot, preset JSON, guitar) is passed in the system prompt, not typed by the user.
 
-- **Audio** (from phase 3): the app may read the pedal's audio from PipeWire source `gp200_stereo_clean` via `pw-record` in a `QProcess` with a fixed argument list, only while the window is visible; never records to disk; failure = "Sin audio" inline. `numpy` becomes an app dependency (the CLI stays stdlib only).
+- **Audio** (from spec 006): the app may read the pedal's audio from PipeWire source `gp200_stereo_clean` via `pw-record` in a `QProcess` with a fixed argument list, only while the window is visible and only while a view that uses audio is shown; never records to disk; failure = "Sin audio" inline. `numpy` becomes an app dependency (the CLI stays stdlib only).
 
 ## Security
 - Subprocesses only with argument lists (no shell strings built from user text). Paths from files/network validated. No secrets in the repo or in logs.
