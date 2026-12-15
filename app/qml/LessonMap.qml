@@ -1,11 +1,11 @@
 import QtQuick
 import QtQuick.Layouts
 
-// "Aprender" entry (spec 007): six stations on a serpentine string-like path. Arrows walk the path, Enter opens, "Continuar" = last block.
+// "Aprender" entry (spec 007): eight stations on a serpentine string-like path. Arrows walk the path, Enter opens, "Continuar" = last block.
 FocusScope {
     id: map
     readonly property bool compact: width < T.w_medium
-    readonly property int cols: compact ? 2 : 3
+    readonly property int cols: 4
     readonly property int d: compact ? T.map_node_c : T.map_node
     readonly property int gap: compact ? T.s6 * 2 : T.map_gap - T.map_node  // space between stations
     readonly property int cell: d + gap
@@ -26,9 +26,9 @@ FocusScope {
     Item {
         id: grid
         anchors.centerIn: parent
-        width: (map.cols - 1) * map.cell + map.d; height: map.nodeY(5) + map.d + 2 * T.s6
+        width: (map.cols - 1) * map.cell + map.d; height: map.nodeY(7) + map.d + 2 * T.s6
         Repeater {  // path segments between consecutive centres
-            model: 5
+            model: 7
             Rectangle {
                 required property int index
                 readonly property bool horiz: map.nodeY(index) === map.nodeY(index + 1)

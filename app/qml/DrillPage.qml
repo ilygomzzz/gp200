@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// One page for Acordes, Técnicas, Oído and Componer (spec 008): strip (exercise, options, tempo), card + tuner dial, neck, timing lane.
+// One page for every app/drills.py lesson (specs 008, 009): strip (exercise, options, tempo), card + tuner dial, neck, timing lane.
 Flickable {
     id: fl
     readonly property var v: drill.v
@@ -48,6 +48,7 @@ Flickable {
                 }
             }
             Btn {
+                visible: !fl.v.reading
                 primary: true; text: fl.run ? "Parar" : "Empezar"; enabled: fl.run || !fl.noAudio
                 tip: fl.noAudio ? "Sin audio: no se puede comprobar lo que tocas" : ""
                 onClicked: drill.toggle()
@@ -82,6 +83,10 @@ Flickable {
                                 Text { id: chip; anchors.centerIn: parent; text: modelData.text; font.pixelSize: T.font_small; font.family: T.font; color: modelData.on ? T.accent_text : T.text }
                             }
                         }
+                    }
+                    Text {
+                        visible: text !== ""; text: fl.v.body || ""; Layout.fillWidth: true; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
+                        color: T.text; font.pixelSize: T.font_body; font.family: T.font
                     }
                     Flow {
                         Layout.fillWidth: true; spacing: T.s2

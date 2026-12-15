@@ -27,7 +27,7 @@ glyphs = {  # nf-md-*, codepoints read from the installed JetBrainsMono Nerd Fon
     "app": 0xF02C4, "search": 0xF0349, "reload": 0xF0450, "power": 0xF0425, "lock": 0xF033E, "ok": 0xF05E0,
     "busy": 0xF0996, "error": 0xF0028, "new_chat": 0xF140F, "send": 0xF048A, "chat": 0xF0B79, "empty": 0xF02C5,
     # spec 007 lesson map / counters
-    "neck": 0xF0771, "scales": 0xF0CB9, "chords": 0xF0386, "tech": 0xF05B7, "ear": 0xF0387, "compose": 0xF03EB,
+    "neck": 0xF0771, "scales": 0xF0CB9, "chords": 0xF0386, "tech": 0xF05B7, "ear": 0xF0387, "compose": 0xF03EB, "build": 0xF04E1, "theory": 0xF0474,
     "back": 0xF004D, "streak": 0xF0238, "beat": 0xF07DA}
 glyphs = {k: chr(v) for k, v in glyphs.items()}
 s1, s2, s3, s4, s5, s6 = 4, 8, 12, 16, 24, 32

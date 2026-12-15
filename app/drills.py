@@ -8,7 +8,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 import scales as sc
 import trainer as tr
 
-IDS = ("chords", "tech", "ear", "compose")
+IDS = ("chords", "build", "theory", "tech", "ear", "compose")
 NAMES = ("Do", "Do#", "Re", "Mib", "Mi", "Fa", "Fa#", "Sol", "Lab", "La", "Sib", "Si")  # usual spelling of chord roots
 BPM_MIN, BPM_MAX = sc.BPM_MIN, sc.BPM_MAX
 STALE_DAYS = 7
@@ -60,6 +60,7 @@ class Drill(QObject):
     ID, NAME, HELP = "", "", ""
     EXERCISES = ()  # names shown in the picker; exercise n = index + 1
     CLICK = ()  # exercises that need the metronome and the calibrated delay
+    READ = 0  # the exercise that is an explanation page: nothing runs, the daily session skips it (keep it last)
     LEN, NEXT_MS = 10, 900
 
     def __init__(self, trainer, scales, player, clock=time.monotonic, rng=None):
@@ -100,6 +101,10 @@ class Drill(QObject):
     @property
     def exercise(self):
         return self.get("exercise", 0, len(self.EXERCISES)) + 1
+
+    @property
+    def reading(self):
+        return self.exercise == self.READ
 
     def choose(self, ex):
         if 1 <= ex <= len(self.EXERCISES):
@@ -153,7 +158,7 @@ class Drill(QObject):
         return self.exercise in self.CLICK and self.scales.uncalibrated()
 
     def start(self):
-        if self.running:
+        if self.running or self.reading:
             return
         self._reset()
         self.running, self.note = True, ""
@@ -244,6 +249,7 @@ class Drill(QObject):
     def choices(self): return []  # answer buttons
     def answer(self, i): pass
     def card(self): return {"title": self.NAME, "sub": ""}
+    def body(self): return ""  # explanation under the chips
     def chips(self): return []  # [{"text", "on"}]
     def marks(self): return []
     def targets(self): return []

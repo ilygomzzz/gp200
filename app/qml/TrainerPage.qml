@@ -3,11 +3,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // "Aprender" tab (spec 006/007): the lesson map, or a lesson page (strip on top, card + tuner dial, neck).
-// Page keys: 1..4 exercise, Intro start/stop, Esc stop, Espacio skip, R listen again, -/+ tempo, P progress, Alt+Left / Backspace back to the map.
+// Page keys: 1..5 exercise, Intro start/stop, Esc stop, Espacio skip, R listen again, H hint / explain, -/+ tempo, P progress, Alt+Left / Backspace back to the map.
 FocusScope {
     id: page
     focus: true
-    readonly property bool drilling: ["chords", "tech", "ear", "compose"].indexOf(trainer.lesson) >= 0
+    readonly property bool drilling: ["chords", "build", "theory", "tech", "ear", "compose"].indexOf(trainer.lesson) >= 0
     onVisibleChanged: if (visible) forceActiveFocus()
     Keys.onPressed: (e) => {
         if (trainer.lesson === "") return
@@ -26,7 +26,7 @@ FocusScope {
             return
         }
         if (page.drilling) {
-            if (e.key >= Qt.Key_1 && e.key <= Qt.Key_4) drill.choose(e.key - Qt.Key_0)
+            if (e.key >= Qt.Key_1 && e.key <= Qt.Key_5) drill.choose(e.key - Qt.Key_0)
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) drill.toggle()
             else if (e.key === Qt.Key_Escape) drill.stop()
             else if (e.key === Qt.Key_Space) drill.skip()

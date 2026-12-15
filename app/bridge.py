@@ -7,10 +7,12 @@ import audio
 import scales as sc
 import trainer as tr
 from chords import Chords
+from build import Build
 from compose import Compose
 from ear import Ear
 from routine import Routine
 from technique import Technique
+from theory import Theory
 from art import art_for, cable_path, unit_key
 from chat import system_prompt
 from model import effects_for, free_slots, g, slot_matches, snap_label
@@ -337,7 +339,7 @@ class ChatView(QObject):
             self.hub.reset(self.key)
 
 
-LESSONS = (("neck", "Mástil"), ("scales", "Escalas"), ("chords", "Acordes"), ("tech", "Técnicas"), ("ear", "Oído"), ("compose", "Componer"))
+LESSONS = (("neck", "Mástil"), ("scales", "Escalas"), ("chords", "Acordes"), ("build", "Transformar"), ("theory", "Teoría"), ("tech", "Técnicas"), ("ear", "Oído"), ("compose", "Componer"))
 PAGES = tuple(i for i, _ in LESSONS)  # lessons that have a page
 
 
@@ -865,7 +867,7 @@ class DrillView(QObject):
         total = d.n if d.exercise in d.CLICK or (d.ID == "chords" and d.exercise == 3) else d.LEN
         return {"id": d.ID, "name": d.NAME, "help": d.HELP, "exercises": list(d.EXERCISES), "exercise": d.exercise, "options": d.options(), "running": d.running,
                 "wait": d.wait, "calibrating": d.calibrating, "needsCalibration": d.needs_calibration(), "click": d.exercise in d.CLICK, "bpm": d.bpm, "lit": d.lit,
-                "title": card["title"], "sub": card["sub"], "chips": d.chips(), "choices": d.choices(), "actions": d.actions(),
+                "title": card["title"], "sub": card["sub"], "body": d.body(), "reading": d.reading, "chips": d.chips(), "choices": d.choices(), "actions": d.actions(),
                 "fb": d.fb, "step": f"{d.n} de {total}" if d.running and total == d.LEN else "", "summary": d.summary, "note": d.note,
                 "error": d.t.error or d.scales.error, "canSkip": bool(d.running and d.q and "key" in d.q),
                 "lane": [{"ms": max(-LANE_MS, min(LANE_MS, o)), "kind": "ok" if sc.on_time(o) else "early" if o < 0 else "late"} for o in d.offsets[-32:]],
@@ -961,8 +963,8 @@ class TodayView(QObject):
 
 def wire_lessons(tview, player):
     """Builds the spec 008 lessons and their views: shared by the Shell and the QML smoke test. Needs tview.scales."""
-    tview.drills = {c.ID: c(tview.t, tview.scales, player) for c in (Chords, Technique, Ear, Compose)}
-    count = {"neck": len(tr.EXERCISES), "scales": len(sc.EXERCISES), **{k: len(d.EXERCISES) for k, d in tview.drills.items()}}
+    tview.drills = {c.ID: c(tview.t, tview.scales, player) for c in (Chords, Build, Theory, Technique, Ear, Compose)}
+    count = {"neck": len(tr.EXERCISES), "scales": len(sc.EXERCISES), **{k: len(d.EXERCISES) - bool(d.READ) for k, d in tview.drills.items()}}
     models = {"neck": tview.t, "scales": tview.scales, **tview.drills}
     cur = lambda: (tview._lesson, models[tview._lesson].exercise, models[tview._lesson].running) if tview._lesson else ("", 0, False)  # noqa: E731
     tview.routine = Routine(tview.t, count, lambda: {x["id"]: x["pct"] for x in tview.lessons}, cur)
