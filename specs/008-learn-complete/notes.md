@@ -17,6 +17,13 @@ Spec and code were written inline in one session (no designer/implementer/review
 - [ ] Componer: backing and click stay together. The backing is a `QAudioSink`, the click a `QSoundEffect`; calibration measures only the click.
 - [ ] Hoy: the four blocks change by themselves after 4 minutes of playing.
 
+## After the first try with the guitar (2026-12-15)
+User: the notes in Oído are hard to catch, some bends are unreasonable (tone and a half on string 1), and in Escalas "there is only one box".
+- Oído starts at the easiest level (Do Mi Sol / 4th, 5th, octave / 2 notes) and has slower notes. "Encuentra la nota" always plays Do first. The possible answers are marked on the neck under one hand, a wrong answer is played next to the right one, and Pista (H) narrows the options (counts as a miss). New meta keys (`nset`, `iset`, `plen`), so an old choice does not land on another level.
+- Bends: `BEND_SPOTS` by size. Tone and a half only on string 3, frets 9-12, and only when chosen; a whole tone on string 1 only at fret 12.
+- Escalas: the card says how many boxes there are and where this one is; after a run, a button goes on with the next box; the daily session opens the least played box. The neck fits 1000x700.
+- [ ] To check with the guitar: is the easiest Oído level comfortable, and are the synthesized notes clear?
+
 ## Decisions
 - Cosine chroma ranking (006) was unreliable, replaced by note decomposition against synthesized note templates.
 - A chord passes on the pitch classes of the voicing shown, so C7 `x32310` does not ask for its fifth. Octaves and which string is dead are not judged.

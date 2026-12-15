@@ -31,6 +31,7 @@ FocusScope {
             else if (e.key === Qt.Key_Escape) drill.stop()
             else if (e.key === Qt.Key_Space) drill.skip()
             else if (e.key === Qt.Key_R) drill.act("again")
+            else if (e.key === Qt.Key_H) drill.act("hint")
             else if (e.key === Qt.Key_Minus) drill.nudgeBpm(-5)
             else if (e.key === Qt.Key_Plus) drill.nudgeBpm(5)
             else if (e.key === Qt.Key_Backspace || (e.key === Qt.Key_Left && (e.modifiers & Qt.AltModifier))) trainer.back()

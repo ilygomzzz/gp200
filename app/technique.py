@@ -9,7 +9,9 @@ from drills import BPM_MAX, BPM_MIN, NAMES, Drill
 
 BENDS = {1: "medio tono", 2: "un tono", 3: "tono y medio"}
 BEND_C, BEND_HOLD = 20, 0.3  # within this many cents of the target for this many seconds
-SPOTS = [(s, f) for s in (2, 3) for f in (7, 8, 9, 10, 12)] + [(1, f) for f in (8, 10, 12)]
+SPOTS = [(s, f) for s in (2, 3) for f in (7, 8, 9, 10, 12)] + [(1, f) for f in (8, 10, 12)]  # vibrato
+# where each bend is normally played: the wider it is, the thicker the string and the further from the nut
+BEND_SPOTS = {1: SPOTS, 2: [(s, f) for s in (2, 3) for f in (7, 8, 9, 10, 12)] + [(1, 12)], 3: [(3, f) for f in (9, 10, 12)]}
 # rhythm figures: attacks of one 4/4 bar, in beats
 FIGURES = (("Negras", (0, 1, 2, 3)), ("Corcheas", tuple(i / 2 for i in range(8))), ("Contratiempo", (0.5, 1.5, 2.5, 3.5)),
            ("Tresillos", tuple(i / 3 for i in range(12))), ("Galopa", tuple(b + o for b in range(4) for o in (0, 0.5, 0.75))),
@@ -77,7 +79,7 @@ class Technique(Drill):
         return [f"b:{n}" for n in BENDS] + ["v"] + [f"r:{n}" for n in range(len(FIGURES))] + ["s"]
 
     def options(self):
-        return [[self.opt("bend", ("Mezcla", "Medio tono", "Un tono", "Tono y medio"))], [], [self.opt("fig", [n for n, _ in FIGURES])], []][self.exercise - 1]
+        return [[self.opt("bend", ("Medio y un tono", "Medio tono", "Un tono", "Tono y medio"))], [], [self.opt("fig", [n for n, _ in FIGURES])], []][self.exercise - 1]
 
     def begin(self):
         if self.exercise <= 2:
@@ -87,12 +89,12 @@ class Technique(Drill):
 
     def question(self):
         self.curve, self.tops = [], 0.0
-        s, f = self.rng.choice(SPOTS)
         if self.exercise == 2:
-            return {"key": "v", "pos": (s, f)}
+            return {"key": "v", "pos": self.rng.choice(SPOTS)}
         n = self.get("bend", 0, 4)
-        key = self.draw([f"b:{k}" for k in (BENDS if not n else (n,))])
-        return {"key": key, "pos": (s, f), "up": int(key[2:])}
+        key = self.draw([f"b:{k}" for k in ((1, 2) if not n else (n,))])
+        up = int(key[2:])
+        return {"key": key, "pos": self.rng.choice(BEND_SPOTS[up]), "up": up}
 
     # ---- pitch exercises
     def frame(self, f0, conf, rms, t):

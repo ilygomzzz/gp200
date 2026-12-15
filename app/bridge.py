@@ -704,6 +704,28 @@ class ScalesView(QObject):
     def lane(self):
         return [{"ms": max(-LANE_MS, min(LANE_MS, o)), "kind": "ok" if sc.on_time(o) else "early" if o < 0 else "late"} for o in self.s.offsets]
 
+    @pyqtProperty(str, notify=changed)
+    def about(self):
+        """What a box is, while nothing runs."""
+        s = self.s
+        if s.running or s.exercise == 3:
+            return ""
+        lo, hi = sc.span(sc.box(s.root, s.scale, s.box))
+        return (f"La escala recorre el mástil en {self.boxCount} cajas: las mismas notas, cada caja en otra zona. "
+                f"Estás en la {s.box} (trastes {lo} a {hi}). Cambia con los números o con ← →.")
+
+    @pyqtProperty(int, notify=changed)
+    def nextBox(self):
+        """The box to go on with after a run; 0 = nothing to offer."""
+        s = self.s
+        return s.box % self.boxCount + 1 if s.summary and not s.running and s.exercise != 3 else 0
+
+    @pyqtSlot()
+    def goOn(self):
+        if self.nextBox:
+            self.s.setBox(self.nextBox)
+            self.start()
+
     # ---- neck
     def _boxes(self):
         s = self.s
@@ -905,6 +927,8 @@ class TodayView(QObject):
     def _open(self, lesson, ex):
         self.tv.openLesson(lesson)
         (self.tv.t if lesson == "neck" else self.tv.scales if lesson == "scales" else self.tv.drills[lesson]).choose(ex)
+        if lesson == "scales":
+            self.tv.scales.setBox(self.tv.scales.rest_box())  # each session moves on along the neck
 
     @pyqtProperty("QVariantList", notify=changed)
     def plan(self): return [self._ex(*b) for b in (self.r.blocks or self.r.plan())]

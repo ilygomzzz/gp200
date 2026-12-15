@@ -201,13 +201,32 @@ class EarRun(unittest.TestCase):
         d.on_played(d.q["midis"][0])
         self.assertFalse(d.wait)
 
-    def test_three_tries_to_find_a_note(self):
+    def test_wrong_note_is_played_next_to_the_right_one(self):
         d, clock = lesson(ear.Ear)
         d.start()
-        clock.t += 1
-        for n, missed in ((1, False), (2, False), (3, True)):
-            d.on_played(d.q["midis"][0] + n)
-            self.assertEqual(d.q["missed"], missed)
+        clock.t += 5
+        d.sound()
+        one = len(d.player.last)
+        clock.t += 5
+        d.on_played(d.q["midis"][0] + 1)
+        self.assertTrue(d.q["missed"] and d.player.sounding)
+        self.assertEqual(len(d.player.last), one)  # wrong + right instead of Do + right
+
+    def test_answers_are_marked_under_one_hand_and_hint_narrows(self):
+        for ex, opts in ((0, 4), (1, 3), (2, 4)):
+            for o in range(opts):
+                d, clock = lesson(ear.Ear, exercise=ex, nset=o, iset=o, plen=o)
+                d.start()
+                for _ in range(8):
+                    q = d.question()
+                    d.q.update(q)
+                    at = {trainer.note_at(m["s"], m["f"]): m["f"] for m in d.marks()}
+                    self.assertTrue(set(q["midis"]) <= set(at), (ex, o))
+                    self.assertLessEqual(max(at.values()) - min(at.values()), 6, (ex, o, at))
+                d.act("hint")
+                self.assertTrue(d.q["missed"])
+                self.assertIn(d.q["midis"][1 if ex == 1 else 0], d.q["show"])
+                self.assertEqual(len(d.q["show"]), 1 if ex == 2 else 2)
 
     def test_broken_phrase_starts_again(self):
         d, clock = lesson(ear.Ear, exercise=2)
@@ -228,6 +247,14 @@ class TechniqueRun(unittest.TestCase):
             d.on_frame(base * 2 ** (min(top, top * t / 0.15) / 1200), 0.95, 0.1, t)
         for k in range(20):
             d.on_frame(0.0, 0.0, 0.0, t + k * self.HOP)
+
+    def test_bends_are_playable(self):
+        for n, strings in ((0, {1, 2, 3}), (3, {3})):
+            d, _ = lesson(technique.Technique, bend=n)
+            qs = [d.question() for _ in range(200)]
+            self.assertEqual({q["pos"][0] for q in qs}, strings)
+            self.assertTrue(all(q["up"] < 3 for q in qs) if n == 0 else all(q["up"] == 3 for q in qs))
+            self.assertTrue(all(q["up"] == 1 or q["pos"][0] > 1 or q["pos"][1] == 12 for q in qs))
 
     def test_bend_lands_or_says_how_far(self):
         d, _ = lesson(technique.Technique, bend=2)
@@ -333,6 +360,15 @@ class Store(unittest.TestCase):
         self.assertEqual((d.exercise, d.pi, d.key, d.bpm), (1, 0, 9, scales.BPM_MAX))
         d, _ = lesson(compose.Compose, exercise=1, prog=len(compose.PROGS) - 1, own=[99, -1])
         self.assertEqual(d.degrees(), ["I"])
+
+
+class Boxes(unittest.TestCase):
+    def test_session_goes_to_the_least_played_box(self):
+        d, _ = lesson(chords.Chords)
+        s = d.scales
+        self.assertEqual(s.rest_box(), 1)
+        s.data["box"].update({"pmin:1": {"runs": 2}, "pmin:2": {"runs": 1}})
+        self.assertEqual(s.rest_box(), 3)
 
 
 class Today(unittest.TestCase):

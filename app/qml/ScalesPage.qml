@@ -75,6 +75,7 @@ Flickable {
             }
         }
         RowLayout {
+            id: cardRow
             Layout.fillWidth: true; spacing: T.s3
             Rectangle {  // card
                 Layout.fillWidth: true; Layout.preferredHeight: 220
@@ -108,10 +109,15 @@ Flickable {
                         visible: !scalesView.calibrating && !scalesView.running && scalesView.exercise === 2 && scalesView.needsCalibration
                         text: "Primero se calibra el retardo de tu sonido (unos segundos)"; color: T.dim; font.pixelSize: T.font_body; font.family: T.font
                     }
+                    Text {
+                        visible: text !== "" && !scalesView.calibrating; text: scalesView.about; Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        color: T.dim; font.pixelSize: T.font_body; font.family: T.font
+                    }
                     Text { visible: scalesView.calibMsg !== ""; text: scalesView.calibMsg; color: T.warn; font.pixelSize: T.font_body; font.family: T.font }
                     Item { Layout.fillHeight: true }
                     Row {
                         spacing: T.s4
+                        Btn { visible: scalesView.nextBox > 0; primary: true; text: "Seguir con la caja " + scalesView.nextBox; enabled: !scalesView.noAudio; onClicked: scalesView.goOn() }
                         Text { visible: scalesView.running; text: scalesView.stepText; color: T.text; font.pixelSize: T.font_body; font.family: T.font }
                         Text { visible: scalesView.running; text: scalesView.errors + " fallos"; color: T.dim; font.pixelSize: T.font_body; font.family: T.font }
                         Repeater { model: scalesView.running ? [] : scalesView.summaryText; Text { required property string modelData; text: modelData; color: T.text; font.pixelSize: T.font_body; font.family: T.font } }
@@ -123,13 +129,13 @@ Flickable {
         }
         Neck {
             id: neckv
-            gap: T.string_gap
+            gap: Math.max(T.string_gap * 0.7, Math.min(T.string_gap * 1.5, (fl.height - rail.height - cardRow.height - (lane.visible ? lane.implicitHeight + T.s3 : 0) - help.implicitHeight - 3 * T.s3 - fixedH) / 6))
             Layout.fillWidth: true; Layout.preferredHeight: implicitHeight
             scalesMode: true; canPractice: false
             marks: scalesView.marks; box: scalesView.boxInfo; targets: scalesView.targets; heat: ({}); zone: 24; activeString: 0
             onBoxHere: (s, f) => scalesView.boxHere(s, f)
         }
-        TimingLane { items: scalesView.lane; visible: scalesView.exercise === 2; Layout.fillWidth: true }
-        Text { text: scalesView.help; color: T.dim; font.pixelSize: T.font_small; font.family: T.font }
+        TimingLane { id: lane; items: scalesView.lane; visible: scalesView.exercise === 2; Layout.fillWidth: true }
+        Text { id: help; text: scalesView.help; color: T.dim; font.pixelSize: T.font_small; font.family: T.font }
     }
 }

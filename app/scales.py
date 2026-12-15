@@ -293,6 +293,10 @@ class Scales(QObject):
         if 1 <= k <= box_count(self.scale):
             self._set(box=k)
 
+    def rest_box(self):
+        """The least played box of the scale, lowest first."""
+        return min(range(1, box_count(self.scale) + 1), key=lambda k: (self.data["box"].get(f"{self.scale}:{k}", {}).get("runs", 0), k))
+
     def setView(self, v):
         if v in VIEWS:
             self._set(view=v)
