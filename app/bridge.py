@@ -4,6 +4,7 @@ import copy
 from PyQt6.QtCore import QObject, QVariant, pyqtProperty, pyqtSignal, pyqtSlot
 
 import audio
+import path
 import scales as sc
 import trainer as tr
 from chords import Chords
@@ -422,6 +423,13 @@ class TrainerView(QObject):
             self.t.setLesson(lesson)
             self.lessonChanged.emit()
             self.changed.emit()
+
+    def open_at(self, lesson, ex):
+        """Opens a lesson on one exercise -> its model."""
+        self.openLesson(lesson)
+        model = self.t if lesson == "neck" else self.scales if lesson == "scales" else self.drills[lesson]
+        model.choose(ex)
+        return model
 
     def _stop_all(self):
         self.t.stop()
@@ -927,8 +935,7 @@ class TodayView(QObject):
         return {"lesson": dict(LESSONS)[lesson], "ex": names[n - 1]}
 
     def _open(self, lesson, ex):
-        self.tv.openLesson(lesson)
-        (self.tv.t if lesson == "neck" else self.tv.scales if lesson == "scales" else self.tv.drills[lesson]).choose(ex)
+        self.tv.open_at(lesson, ex)
         if lesson == "scales":
             self.tv.scales.setBox(self.tv.scales.rest_box())  # each session moves on along the neck
 
@@ -961,6 +968,86 @@ class TodayView(QObject):
     def end(self): self.r.end()
 
 
+class PathView(QObject):
+    """spec 013: QML adapter (context `route`) over `path`: the ordered steps, the next one and the one being practised."""
+    changed, stepsChanged = pyqtSignal(), pyqtSignal()
+
+    def __init__(self, tview):
+        super().__init__()
+        self.tv, self.cur, self.opening = tview, None, False
+        tview.lessonChanged.connect(self._moved)
+        tview.routine.changed.connect(self.changed)
+        for m in (tview, tview.scales, *tview.drills.values()):
+            m.changed.connect(self.changed)
+
+    @property
+    def data(self): return self.tv.t.data
+
+    def _moved(self):
+        if not self.opening:
+            self.cur = None
+        self.stepsChanged.emit()
+        self.changed.emit()
+
+    def _row(self, s):
+        marked = s.id in self.data.get("path", {}).get("known", [])
+        return {"id": s.id, "title": s.title, "why": s.why, "lesson": dict(LESSONS)[s.lesson], "glyph": s.lesson, "done": path.done(s, self.data), "read": s.read is not None,
+                "count": "Ya te lo sabes" if marked else f"{path.count(s, self.data)} de {s.need} {s.unit}", "marked": marked}
+
+    @pyqtProperty("QVariantList", notify=stepsChanged)
+    def steps(self):
+        out = []
+        for n, (name, group) in enumerate(path.STAGES, 1):
+            rows = [self._row(s) for s in group]
+            out += [{**r, "n": len(out) + i, "stage": f"{n}. {name}  ·  {sum(x['done'] for x in rows)} de {len(rows)}" if i == 1 else ""} for i, r in enumerate(rows, 1)]
+        return out
+
+    @pyqtProperty("QVariantMap", notify=stepsChanged)
+    def next(self):
+        """The first step still to learn; {} = all done."""
+        s = path.following(self.data)
+        return {**self._row(s), "i": path.STEPS.index(s), "total": len(path.STEPS)} if s else {}
+
+    @pyqtProperty("QVariantMap", notify=changed)
+    def now(self):
+        """The step being practised; {} outside the route."""
+        if not self.cur or self.tv.routine.blocks:
+            return {}
+        d = self.tv.drills.get(self.cur.lesson)
+        return {**self._row(self.cur), "reading": bool(d and d.reading)}
+
+    def _open(self, s, ex, opts=None):
+        self.tv.routine.end()  # one guide at a time
+        self.cur, self.opening = s, True
+        path.apply(s, self.tv.open_at(s.lesson, ex), opts)
+        self.opening = False
+        self.changed.emit()
+
+    @pyqtSlot(str)
+    def open(self, i):
+        if i in path.BY_ID:
+            self._open(path.BY_ID[i], path.BY_ID[i].ex)
+
+    @pyqtSlot(str)
+    def read(self, i):
+        s = path.BY_ID.get(i)
+        if s and s.read is not None:
+            self._open(s, self.tv.drills[s.lesson].READ, s.read)
+
+    @pyqtSlot()
+    def goOn(self):
+        s = path.following(self.data)
+        self.open(s.id) if s else self.tv.back()
+
+    @pyqtSlot(str, bool)
+    def mark(self, i, on):
+        if i in path.BY_ID:
+            path.mark(path.BY_ID[i], self.data, on)
+            self.tv.t._save()
+            self.stepsChanged.emit()
+            self.changed.emit()
+
+
 def wire_lessons(tview, player):
     """Builds the spec 008 lessons and their views: shared by the Shell and the QML smoke test. Needs tview.scales."""
     tview.drills = {c.ID: c(tview.t, tview.scales, player) for c in (Chords, Build, Theory, Technique, Ear, Compose)}
@@ -968,4 +1055,4 @@ def wire_lessons(tview, player):
     models = {"neck": tview.t, "scales": tview.scales, **tview.drills}
     cur = lambda: (tview._lesson, models[tview._lesson].exercise, models[tview._lesson].running) if tview._lesson else ("", 0, False)  # noqa: E731
     tview.routine = Routine(tview.t, count, lambda: {x["id"]: x["pct"] for x in tview.lessons}, cur)
-    return DrillView(tview), TodayView(tview)
+    return DrillView(tview), TodayView(tview), PathView(tview)

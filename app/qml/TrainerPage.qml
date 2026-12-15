@@ -7,10 +7,17 @@ import QtQuick.Layouts
 FocusScope {
     id: page
     focus: true
+    objectName: "trainerPage"
+    property bool onRoute: false  // without an open lesson: the route instead of the map
     readonly property bool drilling: ["chords", "build", "theory", "tech", "ear", "compose"].indexOf(trainer.lesson) >= 0
     onVisibleChanged: if (visible) forceActiveFocus()
     Keys.onPressed: (e) => {
-        if (trainer.lesson === "") return
+        if (trainer.lesson === "") {
+            if (!page.onRoute || (e.key !== Qt.Key_Escape && e.key !== Qt.Key_Backspace)) return
+            page.onRoute = false
+            e.accepted = true
+            return
+        }
         if (trainer.lesson === "scales") {
             if (e.key >= Qt.Key_1 && e.key <= Qt.Key_4) scalesView.choose(e.key - Qt.Key_0)
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { scalesView.running ? scalesView.stop() : scalesView.start() }
@@ -48,11 +55,15 @@ FocusScope {
         else return
         e.accepted = true
     }
-    LessonMap { anchors.fill: parent; visible: trainer.lesson === "" }
+    // a hidden list keeps the focus and would take Intro from the exercise: the keys go to what is on screen
+    Item { id: lessonKeys; visible: trainer.lesson !== ""; onVisibleChanged: if (visible) forceActiveFocus() }
+    LessonMap { anchors.fill: parent; visible: trainer.lesson === "" && !page.onRoute; onVisibleChanged: if (visible) forceActiveFocus(); onShowRoute: page.onRoute = true }
+    RoutePage { anchors.fill: parent; visible: trainer.lesson === "" && page.onRoute; onBack: page.onRoute = false }
+    StepBar { id: stepBar; anchors { left: parent.left; right: parent.right; top: parent.top } visible: trainer.lesson !== "" && route.now.id !== undefined }
     SessionBar { id: session; anchors { left: parent.left; right: parent.right; top: parent.top } visible: trainer.lesson !== "" && today.now.i !== undefined }
     Item {
         id: area
-        anchors { fill: parent; topMargin: session.visible ? session.height + T.s3 : 0 }
+        anchors { fill: parent; topMargin: session.visible || stepBar.visible ? session.height + T.s3 : 0 }
     }
     DrillPage { anchors.fill: area; visible: page.drilling }
     ScalesPage { id: sp; anchors.fill: area; visible: trainer.lesson === "scales" }

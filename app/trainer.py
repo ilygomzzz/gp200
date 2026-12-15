@@ -118,11 +118,12 @@ class Trainer(QObject):
     @staticmethod
     def _valid(d):
         import drills  # lazy: both import this module at load time
+        import path
         import routine
         import scales
         pos, meta = d.get("pos", {}), d.get("meta", {})
         return (isinstance(pos, dict) and ("scales" not in d or scales.valid(d["scales"])) and isinstance(meta, dict)
-                and all(drills.valid(d[k]) for k in drills.IDS if k in d) and ("today" not in d or routine.valid(d["today"]))
+                and all(drills.valid(d[k]) for k in drills.IDS if k in d) and ("today" not in d or routine.valid(d["today"])) and ("path" not in d or path.valid(d["path"]))
                 and all(re.fullmatch(r"[1-6]:\d+", k) and isinstance(v, dict) and all(isinstance(v.get(x, 0), int) for x in ("hit", "miss", "ms"))
                         for k, v in pos.items())
                 and isinstance(meta.get("exercise", 0), int) and meta.get("zone", 12) in (12, 24) and meta.get("notes", "nat") in ("nat", "all")

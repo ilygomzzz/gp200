@@ -41,12 +41,12 @@ class Shell:
         self.scales = Scales(t, metro or Metronome())  # the Metronome creates its QSoundEffects only when a metronome run starts
         self.trainer.scales = self.scales
         self.scales_view = ScalesView(self.scales, self.trainer)
-        self.drill, self.today = wire_lessons(self.trainer, player or Player())
+        self.drill, self.today, self.route = wire_lessons(self.trainer, player or Player())
         self.engine = QQmlApplicationEngine()
         ctx = self.engine.rootContext()
         for name, obj in (("T", theme.qml_tokens()), ("R", art.load_manifest(theme.render_dir + "/manifest.json")), ("board", self.board), ("slotChat", self.slot_chat),
                           ("globalChat", self.global_chat), ("pedal", self.pedal), ("trainer", self.trainer), ("scalesView", self.scales_view),
-                          ("drill", self.drill), ("today", self.today)):
+                          ("drill", self.drill), ("today", self.today), ("route", self.route)):
             ctx.setContextProperty(name, obj)
         self.engine.warnings.connect(lambda ws: [print(w.toString(), file=sys.stderr) for w in ws])
         self.engine.load(QUrl.fromLocalFile(str(QML)))

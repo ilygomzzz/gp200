@@ -132,12 +132,12 @@ class QmlSmoke(unittest.TestCase):
         tview.scales = scales.Scales(tr_, scales.Metronome(play=False))
         sview = bridge.ScalesView(tview.scales, tview)
         import synth
-        dview, today = bridge.wire_lessons(tview, synth.Player(play=False))
+        dview, today, route = bridge.wire_lessons(tview, synth.Player(play=False))
         eng, warnings = QQmlApplicationEngine(), []
         eng.warnings.connect(lambda ws: warnings.extend(w.toString() for w in ws))
         ctx = eng.rootContext()
         for n, o in (("T", theme.qml_tokens()), ("R", __import__("art").load_manifest(theme.render_dir + "/manifest.json")), ("board", board), ("slotChat", bridge.ChatView(hub, wb)),
-                     ("globalChat", bridge.ChatView(hub, wb, True)), ("pedal", p), ("trainer", tview), ("scalesView", sview), ("drill", dview), ("today", today)):
+                     ("globalChat", bridge.ChatView(hub, wb, True)), ("pedal", p), ("trainer", tview), ("scalesView", sview), ("drill", dview), ("today", today), ("route", route)):
             ctx.setContextProperty(n, o)
         eng.load(QUrl.fromLocalFile(str(gp200_app.QML)))
         self.assertTrue(eng.rootObjects())
@@ -162,6 +162,20 @@ class QmlSmoke(unittest.TestCase):
         app.processEvents()
         today.end()
         tview.back()
+        app.processEvents()
+        from PyQt6.QtQuick import QQuickItem
+        eng.rootObjects()[0].findChild(QQuickItem, "trainerPage").setProperty("onRoute", True)
+        app.processEvents()
+        import path
+        for s in path.STEPS:
+            route.open(s.id)
+            self.assertEqual(route.now["id"], s.id)
+            app.processEvents()
+        route.read("int1")
+        app.processEvents()
+        tview.back()
+        self.assertEqual(route.now, {})
+        route.mark("int1", True)
         app.processEvents()
         self.assertEqual(warnings, [])
 

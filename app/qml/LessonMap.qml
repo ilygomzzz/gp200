@@ -4,6 +4,7 @@ import QtQuick.Layouts
 // "Aprender" entry (spec 007): eight stations on a serpentine string-like path. Arrows walk the path, Enter opens, "Continuar" = last block.
 FocusScope {
     id: map
+    signal showRoute()
     readonly property bool compact: width < T.w_medium
     readonly property int cols: 4
     readonly property int d: compact ? T.map_node_c : T.map_node
@@ -22,6 +23,18 @@ FocusScope {
     }
     Text {
         x: T.s6; y: T.s5; text: "Aprender"; color: T.text; font.pixelSize: T.font_title; font.family: T.font; font.bold: true
+    }
+    RowLayout {  // the next step of the route (spec 013)
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: T.s6; rightMargin: T.s6; topMargin: T.s6 + T.s5 + T.s2 }
+        spacing: T.s3
+        Text {
+            Layout.maximumWidth: implicitWidth + 1; Layout.fillWidth: true; elide: Text.ElideRight
+            text: route.next.id ? "Te toca el paso " + (route.next.i + 1) + " de " + route.next.total + ": " + route.next.title : "Has completado la ruta"
+            color: T.text; font.pixelSize: T.font_body; font.family: T.font
+        }
+        Btn { visible: route.next.id !== undefined; primary: true; text: "Empezar"; onClicked: route.goOn() }
+        Btn { text: "Ver la ruta"; onClicked: map.showRoute() }
+        Item { Layout.fillWidth: true }
     }
     Item {
         id: grid
@@ -71,7 +84,7 @@ FocusScope {
     Btn {
         visible: trainer.lastLesson !== ""
         anchors { left: parent.left; bottom: parent.bottom; leftMargin: T.s6; bottomMargin: T.s5 }
-        primary: true; text: "Continuar: " + (function() { for (var i = 0; i < map.lessons.length; i++) if (map.lessons[i].id === trainer.lastLesson) return map.lessons[i].name; return "" })() + "  ⏎"
+        text: "Continuar: " + (function() { for (var i = 0; i < map.lessons.length; i++) if (map.lessons[i].id === trainer.lastLesson) return map.lessons[i].name; return "" })() + "  ⏎"
         onClicked: trainer.openLesson(trainer.lastLesson)
     }
 }
