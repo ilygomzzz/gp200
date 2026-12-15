@@ -139,8 +139,11 @@ def timing(t_onset, t0, period, i, lat_ms):
     return (t_onset - lat_ms / 1000.0 - (t0 + i * period)) * 1000.0
 
 
+ON_MS = 50
+
+
 def on_time(ms):
-    return abs(ms) <= 50
+    return abs(ms) <= ON_MS
 
 
 def calibrate(onsets, clicks, period=1.0):
@@ -306,7 +309,19 @@ class Scales(QObject):
             self._set(exercise=ex)
 
     def needs_calibration(self):
-        return self.exercise == 2 and (self.lat_ms is None or self.lat_dev != self.device())
+        return self.exercise == 2 and self.uncalibrated()
+
+    def uncalibrated(self):
+        return self.lat_ms is None or self.lat_dev != self.device()
+
+    def save_latency(self, lat):
+        """`calibrate` result -> (accepted, message); shared by every lesson with a click."""
+        if lat is None:
+            return False, "Repite: no se oyeron 6 golpes"
+        if lat < 0:
+            return False, "Repite: tocaste antes del clic"
+        self._set(lat_ms=lat, lat_dev=self.device())
+        return True, f"Retardo {lat} ms"
 
     def box_pos(self):
         return box(self.root, self.scale, self.box)
@@ -365,13 +380,7 @@ class Scales(QObject):
             return
         lat = calibrate(self.onsets, self.clicks)
         self.stop()
-        if lat is None:
-            self.calib_msg = "Repite: no se oyeron 6 golpes"
-        elif lat < 0:
-            self.calib_msg = "Repite: tocaste antes del clic"
-        else:
-            self.calib_msg = f"Retardo {lat} ms"
-            self._set(lat_ms=lat, lat_dev=self.device())
+        self.calib_msg = self.save_latency(lat)[1]
         self.changed.emit()
 
     def _next_deg(self):

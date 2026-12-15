@@ -1,8 +1,11 @@
-"""Audio layer (spec 006): pure numpy DSP (YIN pitch, onsets, note tracker, chroma, chord match) + `Listener`, which reads the pedal's
+"""Audio layer (spec 006): pure numpy DSP (YIN pitch, onsets, note tracker, chord check) + `Listener`, which reads the pedal's
 PipeWire source `gp200_stereo_clean` through `pw-record` in a QProcess. Audio is never written to disk; nothing here talks MIDI."""
 import math
+from functools import lru_cache
 
 import numpy as np
+
+from synth import pluck
 
 SR, HOP, WIN = 48000, 1024, 2048
 SOURCE = "gp200_stereo_clean"
@@ -66,7 +69,10 @@ class Onset:
 
     def push(self, rms, t):
         hit = (rms > self.floor and bool(self.hist) and rms >= 2 * max(min(self.hist), 1e-4) and t - self.last >= 0.08)
-        self.hist = (self.hist + [rms])[-self.n:]
+        if t - self.last < 0.08:
+            self.hist = [max(self.hist + [rms])]  # a strum keeps growing for a while: its peak is the baseline, so it counts once
+        else:
+            self.hist = (self.hist + [rms])[-self.n:]
         if hit:
             self.last, self.hist = t, [rms]  # the attack is the new baseline
         return hit
@@ -79,10 +85,11 @@ class NoteTracker:
 
     def __init__(self, hop_s=HOP / SR):
         self.onset, self.armed, self.cand, self.cnt, self.hop_s = Onset(hop_s), False, None, 0, hop_s
-        self.since, self.t_onset = 0, 0.0
+        self.since, self.t_onset, self.hit = 0, 0.0, False
 
     def push(self, f0, conf, rms, t):
-        if self.onset.push(rms, t):
+        self.hit = self.onset.push(rms, t)  # this hop is a pluck
+        if self.hit:
             self.armed, self.cand, self.cnt, self.since, self.t_onset = True, None, 0, 0, t
         if conf < 0.8 or f0 <= 0 or rms < self.onset.floor:
             self.cand, self.cnt = None, 0
@@ -158,33 +165,46 @@ class ReadoutFilter:
         return {"midi": self.shown, "cents": cents, "hz": round(hz, 1), "held": key[2]}
 
 
-def chroma(x, sr=SR):
-    """12 pitch-class energies (C..B), log magnitude of a Hann FFT (8192) in 70-1400 Hz, normalised to max 1."""
-    x = np.asarray(x, dtype=np.float64)[-8192:]
-    n = 8192
-    sp = np.abs(np.fft.rfft(x * np.hanning(len(x)), n))
-    f = np.fft.rfftfreq(n, 1 / sr)
-    ok = (f >= 70) & (f <= 1400)
-    pc = np.round(12 * np.log2(f[ok] / 440.0) + 69).astype(int) % 12
+CHORD_N, NOTES = 8192, range(40, 89)  # samples per chord look; E2..E6
+_EDGES = np.searchsorted(np.fft.rfftfreq(2 * CHORD_N, 1 / SR), 440 * 2 ** ((np.arange(38, 104) - 69.5) / 12))
+
+
+def _semitones(x):
+    """Peak magnitude per semitone band (Hann, zero-padded), compressed, max 1."""
+    m = np.abs(np.fft.rfft(x[-CHORD_N:] * np.hanning(CHORD_N), 2 * CHORD_N))
+    v = np.array([m[a:max(b, a + 1)].max() for a, b in zip(_EDGES[:-1], _EDGES[1:])])
+    return (v / (v.max() + 1e-12)) ** 0.6
+
+
+@lru_cache(maxsize=1)
+def atoms():
+    """Semitone spectrum of every single note (columns = NOTES). ~0.1 s the first time: call it off the UI thread beforehand."""
+    return np.array([_semitones(pluck(m, 0.3)[int(0.08 * SR):]) for m in NOTES]).T
+
+
+def strengths(x):
+    """How loud each pitch class (C..B) rings in a strum, 0..1: the spectrum split into notes (NMF with fixed atoms), so overtones don't count as notes."""
+    x = np.asarray(x, dtype=np.float64)
+    if len(x) < CHORD_N or rms_of(x[-CHORD_N:]) < 1e-3:
+        return np.zeros(12)
+    w = atoms()
+    g, b, h = w.T @ w, w.T @ _semitones(x), np.full(w.shape[1], 0.1)
+    for _ in range(150):
+        h *= b / (g @ h + 0.02)
     out = np.zeros(12)
-    np.add.at(out, pc, np.log1p(sp[ok] / (sp[ok].max() + 1e-12) * 30))
-    m = out.max()
-    return out / m if m > 0 else out
+    np.maximum.at(out, np.array(NOTES) % 12, h)
+    return out / (out.max() + 1e-12)
 
 
-_QUAL = {"": (0, 4, 7), "m": (0, 3, 7), "7": (0, 4, 7, 10)}
-
-
-def chord_match(ch, root, quality=""):
-    """How well a chroma fits the chord (root 0..11, quality '', 'm', '7') -> 0..1: cosine with the chord template minus the out-of-chord share (weight 1)."""
-    t = np.zeros(12)
-    t[[(root + i) % 12 for i in _QUAL[quality]]] = 1
-    ch = np.asarray(ch, dtype=np.float64) ** 2
-    tot = ch.sum()
-    if tot <= 0:
-        return 0.0
-    cos = float(ch @ t / (np.linalg.norm(ch) * np.linalg.norm(t)))
-    return max(0.0, min(1.0, cos - float(ch[t == 0].sum() / tot)))
+def chord_check(st, pcs):
+    """Strum strengths against the asked pitch classes -> (ok, missing pc | None, foreign pc | None).
+    Tuned on synthetic strums only (numbers in spec 008 notes.md); an added 7th (Do / Domaj7) is the usual false accept."""
+    pcs = set(pcs)
+    low = min(pcs, key=lambda p: st[p])
+    other = max(set(range(12)) - pcs, key=lambda p: st[p])
+    if st[low] >= 0.25 and st[low] >= st[other]:
+        return True, None, None
+    return False, (low if st[low] < 0.35 else None), (other if st[other] >= 0.35 else None)
 
 
 # ---------- Qt side ----------
@@ -196,15 +216,18 @@ except ImportError:  # pure part stays importable without Qt
 if QObject is not None:
     class Listener(QObject):
         """Owns pw-record. Signals: frame(f0, conf, rms, cents, midi) every hop, played(midi, cents, lag) once per plucked note (lag = seconds since the onset),
-        stateChanged('off'|'on'|'error'). `feed()` pushes samples without a process (tests/shots)."""
+        struck() at every pluck or strum, chord(strengths, lag) 250 ms after it when `want_chords`, stateChanged('off'|'on'|'error'). `feed()` pushes samples without a process (tests/shots)."""
         frame = pyqtSignal(float, float, float, float, int)
         played = pyqtSignal(int, float, float)
+        struck = pyqtSignal()
+        chord = pyqtSignal(object, float)
         stateChanged = pyqtSignal(str)
 
         def __init__(self, program="pw-record", check=True, parent=None):
             super().__init__(parent)
             self.program, self.check, self.state = program, check, "off"
             self.proc = self.pre = None
+            self.want_chords, self.tail, self.chord_at = False, np.zeros(0), None
             self.buf, self.ring, self.t, self.tracker = b"", np.zeros(0), 0.0, NoteTracker()
             self.dog = QTimer(self)
             self.dog.setSingleShot(True)
@@ -226,6 +249,7 @@ if QObject is not None:
             if self.proc or self.pre:
                 return
             self.buf, self.ring, self.t, self.tracker = b"", np.zeros(0), 0.0, NoteTracker()
+            self.tail, self.chord_at = np.zeros(0), None
             self._set("on")
             if self.check:  # a missing --target silently falls back to the default source (the mic): verify it exists first
                 self.pre = QProcess(self)
@@ -296,4 +320,16 @@ if QObject is not None:
                 ev = self.tracker.push(f0, conf, rms, self.t)
                 if ev:
                     self.played.emit(ev[0], ev[1], ev[2] - ev[3])
+                if self.tracker.hit:
+                    self.struck.emit()
+                if self.want_chords:
+                    self._chord(w[-HOP:])
                 self.ring = self.ring[HOP:]
+
+        def _chord(self, hop):
+            self.tail = np.concatenate((self.tail, hop))[-CHORD_N:]
+            if self.tracker.hit:
+                self.chord_at = self.t + 0.25  # the look starts 80 ms after the attack; a new strum restarts the wait
+            if self.chord_at is not None and self.t >= self.chord_at and len(self.tail) == CHORD_N:
+                at, self.chord_at = self.chord_at, None
+                self.chord.emit(strengths(self.tail), self.t - at + 0.25)

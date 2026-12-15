@@ -3,6 +3,7 @@ import QtQuick
 // Timing lane (spec 007 B): one tick per judged note at its offset from the beat (centre = on the beat), green inside +-on_time_ms, early/late colours outside.
 Rectangle {
     id: lane
+    property var items: []
     implicitHeight: 40
     radius: T.r_card; color: T.plate; border.color: T.plate_border
     readonly property real half: (width - T.s4) / 2
@@ -12,7 +13,7 @@ Rectangle {
         color: T.ok; opacity: 0.25; radius: T.s1
     }
     Repeater {
-        model: scalesView.lane
+        model: lane.items
         Rectangle {
             required property var modelData
             width: 4; height: lane.height - 2 * T.s2; y: T.s2; radius: 2

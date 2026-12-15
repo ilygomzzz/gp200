@@ -129,7 +129,7 @@ Flickable {
             marks: scalesView.marks; box: scalesView.boxInfo; targets: scalesView.targets; heat: ({}); zone: 24; activeString: 0
             onBoxHere: (s, f) => scalesView.boxHere(s, f)
         }
-        TimingLane { visible: scalesView.exercise === 2; Layout.fillWidth: true }
+        TimingLane { items: scalesView.lane; visible: scalesView.exercise === 2; Layout.fillWidth: true }
         Text { text: scalesView.help; color: T.dim; font.pixelSize: T.font_small; font.family: T.font }
     }
 }

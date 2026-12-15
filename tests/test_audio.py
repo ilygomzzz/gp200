@@ -163,17 +163,22 @@ class Chords(unittest.TestCase):
     CH["Am"] = (9, "m", CH["Am"][2])
     WRONG = {"Am": (0, ""), "C": (9, "m"), "E": (4, "m"), "G7": (7, "")}
 
-    def test_asked_chord_wins(self):
+    def test_asked_chord_passes_and_wrong_one_fails(self):
         for name, (root, q, notes) in self.CH.items():
-            ch = audio.chroma(chord(notes))
-            good = audio.chord_match(ch, root, q)
+            st = audio.strengths(chord(notes)[4000:])
+            pcs = {n % 12 for n in notes}
+            self.assertTrue(audio.chord_check(st, pcs)[0], name)
             wr, wq = self.WRONG[name]
-            self.assertGreater(good - audio.chord_match(ch, wr, wq), 0.15, name)
-            others = [audio.chord_match(ch, r, qq) for r in range(12) for qq in ("", "m", "7") if (r, qq) != (root, q)]
-            self.assertGreater(good, max(others), name)
+            if not {(wr + i) % 12 for i in {"": (0, 4, 7), "m": (0, 3, 7)}[wq]} < pcs:
+                self.assertFalse(audio.chord_check(st, {(wr + i) % 12 for i in {"": (0, 4, 7), "m": (0, 3, 7)}[wq]})[0], name)
+
+    def test_says_what_is_missing(self):
+        st = audio.strengths(chord((48, 55, 60))[4000:])  # Do without its third
+        ok, miss, _ = audio.chord_check(st, {0, 4, 7})
+        self.assertEqual((ok, miss), (False, 4))
 
     def test_silence(self):
-        self.assertEqual(audio.chord_match(np.zeros(12), 0, ""), 0.0)
+        self.assertEqual(audio.strengths(np.zeros(9000)).max(), 0.0)
 
 
 class ListenerQt(unittest.TestCase):
@@ -189,6 +194,15 @@ class ListenerQt(unittest.TestCase):
         L.feed(np.concatenate((RNG.normal(0, 0.001, SR // 4), tone(40, 0.8, decay=2))))
         self.assertGreater(len(frames), 10)
         self.assertEqual([p[0] for p in played], [40])
+        import synth
+        L, strums, hits = audio.Listener(check=False), [], []
+        L.want_chords = True
+        L.chord.connect(lambda st, lag: strums.append((st, lag)))
+        L.struck.connect(lambda: hits.append(1))
+        L.feed(np.concatenate((np.zeros(SR // 4), synth.render(synth.strum([48, 52, 55, 60, 64]), 1.0))))
+        self.assertEqual((len(strums), len(hits)), (1, 1))
+        self.assertTrue(audio.chord_check(strums[0][0], {0, 4, 7})[0])
+        self.assertTrue(0.2 < strums[0][1] < 0.35)
         bad = audio.Listener(program="/nonexistent/pw-record", check=False)
         states = []
         bad.stateChanged.connect(states.append)

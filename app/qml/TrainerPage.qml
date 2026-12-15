@@ -3,10 +3,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // "Aprender" tab (spec 006/007): the lesson map, or a lesson page (strip on top, card + tuner dial, neck).
-// Page keys: 1/2/3 exercise, Intro start/stop, Esc stop, Espacio skip, P progress, Alt+Left / Backspace back to the map.
+// Page keys: 1..4 exercise, Intro start/stop, Esc stop, Espacio skip, R listen again, -/+ tempo, P progress, Alt+Left / Backspace back to the map.
 FocusScope {
     id: page
     focus: true
+    readonly property bool drilling: ["chords", "tech", "ear", "compose"].indexOf(trainer.lesson) >= 0
     onVisibleChanged: if (visible) forceActiveFocus()
     Keys.onPressed: (e) => {
         if (trainer.lesson === "") return
@@ -24,6 +25,19 @@ FocusScope {
             e.accepted = true
             return
         }
+        if (page.drilling) {
+            if (e.key >= Qt.Key_1 && e.key <= Qt.Key_4) drill.choose(e.key - Qt.Key_0)
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) drill.toggle()
+            else if (e.key === Qt.Key_Escape) drill.stop()
+            else if (e.key === Qt.Key_Space) drill.skip()
+            else if (e.key === Qt.Key_R) drill.act("again")
+            else if (e.key === Qt.Key_Minus) drill.nudgeBpm(-5)
+            else if (e.key === Qt.Key_Plus) drill.nudgeBpm(5)
+            else if (e.key === Qt.Key_Backspace || (e.key === Qt.Key_Left && (e.modifiers & Qt.AltModifier))) trainer.back()
+            else return
+            e.accepted = true
+            return
+        }
         if (e.key >= Qt.Key_1 && e.key <= Qt.Key_3) trainer.choose(e.key - Qt.Key_0)
         else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { trainer.running ? trainer.stop() : (trainer.exercise > 0 && trainer.audio !== "error" && trainer.start()) }
         else if (e.key === Qt.Key_Escape) trainer.stop()
@@ -34,10 +48,16 @@ FocusScope {
         e.accepted = true
     }
     LessonMap { anchors.fill: parent; visible: trainer.lesson === "" }
-    ScalesPage { id: sp; anchors.fill: parent; visible: trainer.lesson === "scales" }
+    SessionBar { id: session; anchors { left: parent.left; right: parent.right; top: parent.top } visible: trainer.lesson !== "" && today.now.i !== undefined }
+    Item {
+        id: area
+        anchors { fill: parent; topMargin: session.visible ? session.height + T.s3 : 0 }
+    }
+    DrillPage { anchors.fill: area; visible: page.drilling }
+    ScalesPage { id: sp; anchors.fill: area; visible: trainer.lesson === "scales" }
     Flickable {
         id: fl
-        anchors.fill: parent
+        anchors.fill: area
         visible: trainer.lesson === "neck"
         contentWidth: width; contentHeight: main.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { }

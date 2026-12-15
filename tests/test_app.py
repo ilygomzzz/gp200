@@ -131,11 +131,13 @@ class QmlSmoke(unittest.TestCase):
         tview = bridge.TrainerView(audio.Listener(check=False), tr_)
         tview.scales = scales.Scales(tr_, scales.Metronome(play=False))
         sview = bridge.ScalesView(tview.scales, tview)
+        import synth
+        dview, today = bridge.wire_lessons(tview, synth.Player(play=False))
         eng, warnings = QQmlApplicationEngine(), []
         eng.warnings.connect(lambda ws: warnings.extend(w.toString() for w in ws))
         ctx = eng.rootContext()
         for n, o in (("T", theme.qml_tokens()), ("R", __import__("art").load_manifest(theme.render_dir + "/manifest.json")), ("board", board), ("slotChat", bridge.ChatView(hub, wb)),
-                     ("globalChat", bridge.ChatView(hub, wb, True)), ("pedal", p), ("trainer", tview), ("scalesView", sview)):
+                     ("globalChat", bridge.ChatView(hub, wb, True)), ("pedal", p), ("trainer", tview), ("scalesView", sview), ("drill", dview), ("today", today)):
             ctx.setContextProperty(n, o)
         eng.load(QUrl.fromLocalFile(str(gp200_app.QML)))
         self.assertTrue(eng.rootObjects())
@@ -146,6 +148,19 @@ class QmlSmoke(unittest.TestCase):
         tview.toggleProgress()
         tview.openLesson("neck")
         app.processEvents()
+        for lesson, d in tview.drills.items():
+            tview.openLesson(lesson)
+            for ex in range(1, len(d.EXERCISES) + 1):
+                dview.choose(ex)
+                app.processEvents()
+                dview.toggle()
+                app.processEvents()
+                dview.stop()
+        today.start()
+        app.processEvents()
+        today.next()
+        app.processEvents()
+        today.end()
         tview.back()
         app.processEvents()
         self.assertEqual(warnings, [])

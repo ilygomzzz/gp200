@@ -6,6 +6,11 @@ from PyQt6.QtCore import QObject, QVariant, pyqtProperty, pyqtSignal, pyqtSlot
 import audio
 import scales as sc
 import trainer as tr
+from chords import Chords
+from compose import Compose
+from ear import Ear
+from routine import Routine
+from technique import Technique
 from art import art_for, cable_path, unit_key
 from chat import system_prompt
 from model import effects_for, free_slots, g, slot_matches, snap_label
@@ -333,8 +338,7 @@ class ChatView(QObject):
 
 
 LESSONS = (("neck", "Mástil"), ("scales", "Escalas"), ("chords", "Acordes"), ("tech", "Técnicas"), ("ear", "Oído"), ("compose", "Componer"))
-OPEN = ("neck", "scales")  # stations drawn open on the map
-PAGES = ("neck", "scales")  # lessons that have a page
+PAGES = tuple(i for i, _ in LESSONS)  # lessons that have a page
 
 
 class TrainerView(QObject):
@@ -347,6 +351,7 @@ class TrainerView(QObject):
         self.l, self.t = listener, trainer
         self._progress, self._readout, self._fb, self._help = False, {}, {"kind": "", "text": ""}, self.HELP
         self._lesson, self._judged, self.filter, self.scales = "", False, audio.ReadoutFilter(), None  # scales: set by the Shell (spec 007 B)
+        self.drills, self.routine = {}, None  # {lesson: Drill}, Routine: set by wire_lessons (spec 008)
         listener.stateChanged.connect(self._state)
         listener.frame.connect(self._frame)
         listener.played.connect(self._played)
@@ -379,6 +384,8 @@ class TrainerView(QObject):
         self._judged = False
         if self._lesson == "scales" and self.scales:  # Scales emits `judged`; ScalesView holds the dial
             return self.scales.on_played(midi, cents, lag)
+        if self._lesson in self.drills:
+            return self.drills[self._lesson].on_played(midi, lag)
         self.t.on_played(midi, cents, lag)
         if self._judged:  # right or wrong: the dial keeps the judged note for 500 ms
             self._show(self.filter.hold(midi, self.l.t))
@@ -403,22 +410,27 @@ class TrainerView(QObject):
     @pyqtProperty("QVariantList", notify=changed)
     def lessons(self):
         pct = tr.lesson_pct(self.t.data)
-        return [{"id": i, "name": n, "open": i in OPEN, "pct": pct.get(i, 0)} for i, n in LESSONS]
+        return [{"id": i, "name": n, "open": i in PAGES, "pct": self.drills[i].pct() if i in self.drills else pct.get(i, 0)} for i, n in LESSONS]
 
     @pyqtSlot(str)
     def openLesson(self, lesson):
         if lesson in PAGES:
+            self._stop_all()
             self._lesson = lesson
             self.t.setLesson(lesson)
             self.lessonChanged.emit()
             self.changed.emit()
 
+    def _stop_all(self):
+        self.t.stop()
+        for d in (self.scales, *self.drills.values()):
+            if d:
+                d.stop()
+
     @pyqtSlot()
     def back(self):
         if self._lesson:
-            self.t.stop()
-            if self.scales:
-                self.scales.stop()
+            self._stop_all()
             self._lesson, self._progress = "", False
             self.lessonChanged.emit()
             self.changed.emit()
@@ -551,8 +563,13 @@ class TrainerView(QObject):
     @pyqtSlot(bool)
     def setListening(self, on):
         self.l.start() if on else self.l.stop()
-        if not on and self.scales:
-            self.scales.stop()  # metronome and run end with the tab / window
+        if not on:  # metronome, backing and run end with the tab / window
+            for d in (self.scales, *self.drills.values()):
+                if d:
+                    d.stop()
+        if self.routine:
+            self.routine.timer.start() if on else self.routine.timer.stop()
+            self.routine.save()
 
 
 LANE_MS = 200  # = theme lane_ms
@@ -783,3 +800,146 @@ class ScalesView(QObject):
         for k in range(1, self.boxCount + 1):
             if (st, f) in sc.box(self.s.root, self.s.scale, k):
                 return self.s.setBox(k)
+
+
+class DrillView(QObject):
+    """Spec 008: one QML adapter (context `drill`) for the open `drills.Drill` lesson."""
+    changed, goalChanged = pyqtSignal(), pyqtSignal()
+
+    def __init__(self, tview):
+        super().__init__()
+        self.tv = tview
+        tview.lessonChanged.connect(self._sync)
+        tview.changed.connect(self.changed)
+        tview.l.struck.connect(lambda: self.d and self.d.on_struck())
+        tview.l.chord.connect(lambda st, lag: self.d and self.d.on_chord(st, lag))
+        tview.l.frame.connect(self._frame)
+        for d in tview.drills.values():
+            d.changed.connect(self._sync)
+            d.judged.connect(lambda m: tview._show(tview.filter.hold(m, tview.l.t)))
+
+    @property
+    def d(self):
+        return self.tv.drills.get(self.tv._lesson)
+
+    def _sync(self):
+        self.tv.l.want_chords = bool(self.d and self.d.running and self.d.wants_chords)
+        self.changed.emit()
+        self.goalChanged.emit()
+
+    def _frame(self, f0, conf, rms, cents, midi):
+        if self.d and self.d.running:
+            self.d.on_frame(f0, conf, rms, self.tv.l.t)
+            if self.d.ID == "tech" and self.d.exercise <= 2:
+                self.goalChanged.emit()
+
+    @pyqtProperty("QVariantMap", notify=changed)
+    def v(self):
+        """Everything the page shows; {} while another kind of page is open."""
+        d = self.d
+        if not d:
+            return {}
+        card = d.card()
+        total = d.n if d.exercise in d.CLICK or (d.ID == "chords" and d.exercise == 3) else d.LEN
+        return {"id": d.ID, "name": d.NAME, "help": d.HELP, "exercises": list(d.EXERCISES), "exercise": d.exercise, "options": d.options(), "running": d.running,
+                "wait": d.wait, "calibrating": d.calibrating, "needsCalibration": d.needs_calibration(), "click": d.exercise in d.CLICK, "bpm": d.bpm, "lit": d.lit,
+                "title": card["title"], "sub": card["sub"], "chips": d.chips(), "choices": d.choices(), "actions": d.actions(),
+                "fb": d.fb, "step": f"{d.n} de {total}" if d.running and total == d.LEN else "", "summary": d.summary, "note": d.note,
+                "error": d.t.error or d.scales.error, "canSkip": bool(d.running and d.q and "key" in d.q),
+                "lane": [{"ms": max(-LANE_MS, min(LANE_MS, o)), "kind": "ok" if sc.on_time(o) else "early" if o < 0 else "late"} for o in d.offsets[-32:]],
+                "hasLane": d.exercise in d.CLICK and d.ID != "compose"}
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def marks(self): return self.d.marks() if self.d else []
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def targets(self): return self.d.targets() if self.d else []
+
+    @pyqtProperty("QVariantMap", notify=goalChanged)
+    def goal(self): return self.d.goal() if self.d and self.d.ID == "tech" else {}
+
+    @pyqtSlot(int)
+    def choose(self, ex): self.d and self.d.choose(ex)
+
+    @pyqtSlot(str, int)
+    def setOption(self, name, i): self.d and self.d.pick_opt(name, i)
+
+    @pyqtSlot(int)
+    def nudgeBpm(self, by): self.d and self.d.exercise in self.d.CLICK and self.d.setBpm(self.d.bpm + by)
+
+    @pyqtSlot()
+    def toggle(self):
+        if self.d and self.d.running:
+            self.d.stop()
+        elif self.d and (self.tv.audio != "error" or self.d.choices()):
+            self.d.start()
+
+    @pyqtSlot()
+    def stop(self): self.d and self.d.stop()
+
+    @pyqtSlot()
+    def skip(self): self.d and self.d.skip()
+
+    @pyqtSlot(str)
+    def act(self, name): self.d and self.d.act(name)
+
+    @pyqtSlot(int)
+    def answer(self, i): self.d and self.d.answer(i)
+
+
+class TodayView(QObject):
+    """Spec 008 E: QML adapter (context `today`) over `routine.Routine`."""
+    changed = pyqtSignal()
+
+    def __init__(self, tview):
+        super().__init__()
+        self.tv, self.r = tview, tview.routine
+        self.r.changed.connect(self.changed)
+        self.r.opened.connect(self._open)
+        tview.lessonChanged.connect(self.changed)
+
+    def _ex(self, lesson, n):
+        names = list(tr.EXERCISES.values()) if lesson == "neck" else list(sc.EXERCISES.values()) if lesson == "scales" else self.tv.drills[lesson].EXERCISES
+        return {"lesson": dict(LESSONS)[lesson], "ex": names[n - 1]}
+
+    def _open(self, lesson, ex):
+        self.tv.openLesson(lesson)
+        (self.tv.t if lesson == "neck" else self.tv.scales if lesson == "scales" else self.tv.drills[lesson]).choose(ex)
+
+    @pyqtProperty("QVariantList", notify=changed)
+    def plan(self): return [self._ex(*b) for b in (self.r.blocks or self.r.plan())]
+
+    @pyqtProperty("QVariantMap", notify=changed)
+    def now(self):
+        r = self.r
+        if not r.blocks:
+            return {}
+        return {"i": r.i + 1, "n": len(r.blocks), "left": f"{r.left // 60}:{r.left % 60:02d}", **self._ex(*r.blocks[r.i])}
+
+    @pyqtProperty(str, notify=changed)
+    def line(self):
+        m, s = self.r.minutes(), self.r.streak()
+        done = "Sesión terminada. " if self.r.done else ""
+        return done + (f"Hoy llevas {m} min" if m else "Hoy aún no has tocado") + (f" · {s} {'día' if s == 1 else 'días'} seguidos" if s > 1 else "")
+
+    @pyqtSlot()
+    def start(self): self.r.start()
+
+    @pyqtSlot()
+    def next(self):
+        self.r.next()
+        if not self.r.blocks:
+            self.tv.back()
+
+    @pyqtSlot()
+    def end(self): self.r.end()
+
+
+def wire_lessons(tview, player):
+    """Builds the spec 008 lessons and their views: shared by the Shell and the QML smoke test. Needs tview.scales."""
+    tview.drills = {c.ID: c(tview.t, tview.scales, player) for c in (Chords, Technique, Ear, Compose)}
+    count = {"neck": len(tr.EXERCISES), "scales": len(sc.EXERCISES), **{k: len(d.EXERCISES) for k, d in tview.drills.items()}}
+    models = {"neck": tview.t, "scales": tview.scales, **tview.drills}
+    cur = lambda: (tview._lesson, models[tview._lesson].exercise, models[tview._lesson].running) if tview._lesson else ("", 0, False)  # noqa: E731
+    tview.routine = Routine(tview.t, count, lambda: {x["id"]: x["pct"] for x in tview.lessons}, cur)
+    return DrillView(tview), TodayView(tview)

@@ -56,6 +56,18 @@ FocusScope {
             }
         }
     }
+    Rectangle {  // today's session (spec 008 E)
+        anchors { right: parent.right; bottom: parent.bottom; rightMargin: T.s6; bottomMargin: T.s5 }
+        width: td.implicitWidth + 2 * T.s4; height: td.implicitHeight + 2 * T.s3
+        radius: T.r_plate; color: T.plate; border.color: T.plate_border
+        ColumnLayout {
+            id: td
+            anchors.centerIn: parent; spacing: T.s2
+            Text { text: today.line; color: T.dim; font.pixelSize: T.font_small; font.family: T.font }
+            Text { visible: !map.compact; text: today.plan.map(function (b) { return b.lesson + ": " + b.ex }).join("\n"); color: T.text; font.pixelSize: T.font_small; font.family: T.font; lineHeight: 1.25 }
+            Btn { primary: true; text: "Sesión de hoy (16 min)"; onClicked: today.start() }
+        }
+    }
     Btn {
         visible: trainer.lastLesson !== ""
         anchors { left: parent.left; bottom: parent.bottom; leftMargin: T.s6; bottomMargin: T.s5 }
