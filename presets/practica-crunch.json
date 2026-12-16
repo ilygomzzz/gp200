@@ -1,0 +1,9 @@
+{"name": "Practica Crunch",
+ "blocks": {
+  "DST": {"effect": "Green OD", "params": {"Gain": 15, "Tone": 55, "Volume": 65}},
+  "AMP": {"effect": "UK 800", "params": {"Gain": 45, "Bass": 50, "Middle": 60, "Treble": 55, "Presence": 50, "Volume": 50}},
+  "NR": {"effect": "Gate 1", "params": {"Threshold": 15}},
+  "CAB": {"effect": "UK GRN 1"},
+  "RVB": {"effect": "Room", "params": {"Mix": 12, "Decay": 35}},
+  "VOL": {"effect": "Volume", "params": {"Volume": 100}}
+ }}

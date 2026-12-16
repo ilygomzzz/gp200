@@ -1,0 +1,12 @@
+{"name": "Tonight Solo",
+ "blocks": {
+  "PRE": {"effect": "Harmonizer 1", "params": {"Mix": 40, "Key": "D", "Mode": "Minor", "Interval": "+3rd", "Smooth Mode": "ON"}},
+  "DST": {"effect": "Plustortion", "params": {"Gain": 35, "Volume": 70}},
+  "AMP": {"effect": "UK 800", "params": {"Gain": 70, "Bass": 50, "Middle": 60, "Treble": 60, "Presence": 55, "Volume": 50}},
+  "NR": {"effect": "Gate 1", "params": {"Threshold": 25}},
+  "CAB": {"effect": "UK 75", "params": {"Volume": 50, "Low Cut": 90, "High Cut": 8000}},
+  "DLY": {"effect": "BBD Delay S", "params": {"Mix": 22, "Time": 500, "Feedback": 30}},
+  "RVB": {"effect": "Room", "params": {"Mix": 15, "Pre Delay": 20, "Decay": 40}},
+  "VOL": {"effect": "Volume", "params": {"Volume": 100}}
+ },
+ "order": ["PRE","WAH","DST","AMP","NR","CAB","EQ","MOD","DLY","RVB","VOL"]}

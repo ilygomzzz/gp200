@@ -1,0 +1,8 @@
+{"name": "Practica Clean",
+ "blocks": {
+  "PRE": {"effect": "COMP", "params": {"Sustain": 30, "Volume": 50}},
+  "AMP": {"effect": "Dark DLX", "params": {"Gain": 25, "Bass": 50, "Treble": 55, "Volume ": 55}},
+  "CAB": {"effect": "DARK LUX"},
+  "RVB": {"effect": "Room", "params": {"Mix": 18, "Decay": 45}},
+  "VOL": {"effect": "Volume", "params": {"Volume": 100}}
+ }}
