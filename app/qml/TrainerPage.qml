@@ -9,7 +9,7 @@ FocusScope {
     focus: true
     objectName: "trainerPage"
     property bool onRoute: false  // without an open lesson: the route instead of the map
-    readonly property bool drilling: ["chords", "build", "theory", "tech", "ear", "compose"].indexOf(trainer.lesson) >= 0
+    readonly property bool drilling: ["chords", "build", "theory", "tech", "ear", "compose", "check"].indexOf(trainer.lesson) >= 0
     onVisibleChanged: if (visible) forceActiveFocus()
     Keys.onPressed: (e) => {
         if (trainer.lesson === "") {

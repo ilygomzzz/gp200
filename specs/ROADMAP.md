@@ -20,7 +20,8 @@ Loop everywhere: **ask → play → the app hears it → right/wrong and why →
 | Harmony | chords of a key, degrees, common progressions | Componer (008 D) | built, to check on guitar |
 | Improvising / composing | chord tones over a backing; own progressions | Componer (008 D) | built, to check on guitar |
 | Habit | one short mixed session a day, weak and stale things first | Hoy (008 E) | built, to check on guitar |
-| What to learn next | 31 ordered steps ticked from the stats | Ruta (013) | built, to check on guitar |
+| What to learn next | 37 ordered steps ticked from the stats | Ruta (013) | built, to check on guitar |
+| Using what was learnt | 6 of 8 without help, then a free take with advice | Control (014) | built, to check on guitar |
 | Legato, slides, tapping, muting | needs onset-free note events and noise measures | 012 | next |
 | Songs | play a real tab with the app following | 005 tabs, then 010 | later |
 | Sound | preset matched to what is being practised | 011 (trainer asks `gp200` for a clean/crunch slot) | later |

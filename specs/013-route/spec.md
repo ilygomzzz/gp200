@@ -4,7 +4,7 @@ Request (user, 2026-12-15): a roadmap to learn little by little, and what to loo
 Written inline in one session, no designer/reviewer agents.
 
 ## What it does
-- `app/path.py`: 31 steps in 6 stages (Situarte, Entender los acordes, Moverte por el mástil, Entender las tonalidades, Tocar con música, Más color y soltura). Stages mix lessons on purpose.
+- `app/path.py`: 37 steps in 6 stages, the last of each one a control (spec 014) (Situarte, Entender los acordes, Moverte por el mástil, Entender las tonalidades, Tocar con música, Más color y soltura). Stages mix lessons on purpose.
 - A step = a lesson exercise with its settings, one sentence on why, and a goal. Opening it sets everything up; theory and chord-change steps link to their explanation page.
 - Progress is **read from the stats the lessons already keep**, so earlier practice counts. Goals: 3 tries and 80 % right in the last 5 per item (`trainer.known`), a clean scale box, a tempo, or a finished run.
 - Nothing is locked. "Ya me lo sé" skips a step and can be undone; those ids are the only new stored data (`trainer.json` → `path.known`).

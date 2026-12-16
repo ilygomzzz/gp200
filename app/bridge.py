@@ -8,6 +8,7 @@ import path
 import scales as sc
 import trainer as tr
 from chords import Chords
+from checkpoint import Check
 from build import Build
 from compose import Compose
 from ear import Ear
@@ -341,7 +342,8 @@ class ChatView(QObject):
 
 
 LESSONS = (("neck", "Mástil"), ("scales", "Escalas"), ("chords", "Acordes"), ("build", "Transformar"), ("theory", "Teoría"), ("tech", "Técnicas"), ("ear", "Oído"), ("compose", "Componer"))
-PAGES = tuple(i for i, _ in LESSONS)  # lessons that have a page
+NAMES = {**dict(LESSONS), Check.ID: Check.NAME}  # the control of each stage has a page but no place on the map: only the route opens it
+PAGES = tuple(NAMES)
 
 
 class TrainerView(QObject):
@@ -420,7 +422,8 @@ class TrainerView(QObject):
         if lesson in PAGES:
             self._stop_all()
             self._lesson = lesson
-            self.t.setLesson(lesson)
+            if lesson != Check.ID:  # nothing to continue from the map
+                self.t.setLesson(lesson)
             self.lessonChanged.emit()
             self.changed.emit()
 
@@ -879,7 +882,7 @@ class DrillView(QObject):
                 "fb": d.fb, "step": f"{d.n} de {total}" if d.running and total == d.LEN and not d.more() else "", "summary": d.summary, "note": d.note,
                 "error": d.t.error or d.scales.error, "canSkip": bool(d.running and d.q and "key" in d.q),
                 "lane": [{"ms": max(-LANE_MS, min(LANE_MS, o)), "kind": "ok" if sc.on_time(o) else "early" if o < 0 else "late"} for o in d.offsets[-32:]],
-                "hasLane": d.exercise in d.CLICK and d.ID != "compose"}
+                "hasLane": d.exercise in d.CLICK and d.ID not in ("compose", Check.ID)}
 
     @pyqtProperty("QVariantList", notify=changed)
     def marks(self): return self.d.marks() if self.d else []
@@ -996,9 +999,17 @@ class PathView(QObject):
     def _running(self): return any(m.running for m in (self.tv.t, self.tv.scales, *self.tv.drills.values()))
 
     def _drill(self):
-        """The open step's lesson, unless the learner changed what is asked."""
+        """The open step's lesson, unless the learner changed what is asked. Never a control: it is left by hand, to read the advice and try again."""
+        if self._control():
+            return None
         s, d = self.cur, self.cur and self.tv.drills.get(self.cur.lesson)
         return d if d and not self.tv.routine.blocks and d.exercise == s.ex and all(d.meta.get(k) == v for k, v in s.opts.items()) else None
+
+    def _control(self): return bool(self.cur and self.cur.lesson == Check.ID)
+
+    def _tested(self):
+        """The test of a control has just been passed and its free take is still to play."""
+        return self.tv.drills[Check.ID].exercise == 2 and not path.done(self.cur, self.data)
 
     def _more(self):
         """A run of the open step goes on until its goal, up to MAX questions."""
@@ -1013,7 +1024,7 @@ class PathView(QObject):
         """The goal of the open step has just been reached: end the run and go to the next one. Same for one part of it (a scale box, a pair of chords)."""
         if self.leaving == "go" and self._running():  # they started again: they want to stay
             self.stay()
-        elif self.cur and not (self.was or self.leaving or self.opening or self.tv.routine.blocks) and path.done(self.cur, self.data):
+        elif self.cur and not (self._control() or self.was or self.leaving or self.opening or self.tv.routine.blocks) and path.done(self.cur, self.data):
             self.was, self.leaving = True, "end"
             self.timer.start(self.END_MS)
         elif not self.leaving and (d := self._drill()) and d.ended and not d.running and self._target():  # a whole run without the goal, or a review: go on too
@@ -1021,7 +1032,7 @@ class PathView(QObject):
             self.timer.start(self.GO_MS)
             self.changed.emit()
         elif (self.cur and path.part(self.cur) and not (self.was or self.leaving or self.opening or self.tv.routine.blocks or self._running())
-              and (n := path.count(self.cur, self.data)) > self.got):
+              and (n := path.count(self.cur, self.data)) > self.got and (not self._control() or self._tested())):
             self.got, self.leaving = n, "go"
             self.timer.start(self.GO_MS)
             self.changed.emit()
@@ -1038,7 +1049,7 @@ class PathView(QObject):
     @pyqtSlot()
     def go(self):
         """What the bar announces: the next step, or the next part of this one."""
-        self.goOn() if self.was else self._open(self.cur, self.cur.ex)
+        self.goOn() if self.was else self.open(self.cur.id)
 
     def _coming(self):
         if self.leaving != "go":
@@ -1064,7 +1075,7 @@ class PathView(QObject):
 
     def _row(self, s):
         marked = s.id in self.data.get("path", {}).get("known", [])
-        return {"id": s.id, "title": s.title, "why": s.why, "lesson": dict(LESSONS)[s.lesson], "glyph": s.lesson, "done": path.done(s, self.data), "read": s.read is not None,
+        return {"id": s.id, "title": s.title, "why": s.why, "lesson": NAMES[s.lesson], "glyph": s.lesson, "done": path.done(s, self.data), "read": s.read is not None,
                 "count": "Ya te lo sabes" if marked else f"{path.count(s, self.data)} de {s.need} {s.unit}", "marked": marked}
 
     @pyqtProperty("QVariantList", notify=stepsChanged)
@@ -1087,7 +1098,7 @@ class PathView(QObject):
         if not self.cur or self.tv.routine.blocks:
             return {}
         d = self.tv.drills.get(self.cur.lesson)
-        return {**self._row(self.cur), "reading": bool(d and d.reading), "to": self._coming()}
+        return {**self._row(self.cur), "reading": bool(d and d.reading), "to": self._coming(), "free": self._control() and not d.running}
 
     def _open(self, s, ex, opts=None):
         self.tv.routine.end()  # one guide at a time
@@ -1098,8 +1109,12 @@ class PathView(QObject):
 
     @pyqtSlot(str)
     def open(self, i):
-        if i in path.BY_ID:
-            self._open(path.BY_ID[i], path.BY_ID[i].ex)
+        s = path.BY_ID.get(i)
+        if s and s.lesson == Check.ID:  # what the stage is good for, then the test, then the free take
+            tested = path.ready(s, self.data, s.keys[0])
+            return self._open(s, Check.FREE if tested else 2) if tested or s is self.cur else self.read(i)
+        if s:
+            self._open(s, s.ex)
 
     @pyqtSlot(str)
     def read(self, i):
@@ -1123,9 +1138,11 @@ class PathView(QObject):
 
 def wire_lessons(tview, player):
     """Builds the spec 008 lessons and their views: shared by the Shell and the QML smoke test. Needs tview.scales."""
-    tview.drills = {c.ID: c(tview.t, tview.scales, player) for c in (Chords, Build, Theory, Technique, Ear, Compose)}
-    count = {"neck": len(tr.EXERCISES), "scales": len(sc.EXERCISES), **{k: len(d.EXERCISES) - bool(d.READ) for k, d in tview.drills.items()}}
+    tview.drills = {c.ID: c(tview.t, tview.scales, player) for c in (Chords, Build, Theory, Technique, Ear, Compose, Check)}
+    count = {"neck": len(tr.EXERCISES), "scales": len(sc.EXERCISES), **{k: len(d.EXERCISES) - bool(d.READ) for k, d in tview.drills.items() if k != Check.ID}}
     models = {"neck": tview.t, "scales": tview.scales, **tview.drills}
     cur = lambda: (tview._lesson, models[tview._lesson].exercise, models[tview._lesson].running) if tview._lesson else ("", 0, False)  # noqa: E731
     tview.routine = Routine(tview.t, count, lambda: {x["id"]: x["pct"] for x in tview.lessons}, cur)
-    return DrillView(tview), TodayView(tview), PathView(tview)
+    route = PathView(tview)
+    tview.drills[Check.ID].review.connect(route.open)
+    return DrillView(tview), TodayView(tview), route

@@ -85,7 +85,7 @@ Flickable {
                         }
                     }
                     Text {
-                        visible: text !== ""; text: fl.v.body || ""; Layout.fillWidth: true; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
+                        visible: text !== ""; text: fl.v.body || ""; Layout.fillWidth: true; wrapMode: Text.WordWrap; maximumLineCount: 5; elide: Text.ElideRight
                         color: T.text; font.pixelSize: T.font_body; font.family: T.font
                     }
                     Flow {

@@ -8,7 +8,7 @@ from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 import scales as sc
 import trainer as tr
 
-IDS = ("chords", "build", "theory", "tech", "ear", "compose")
+IDS = ("chords", "build", "theory", "tech", "ear", "compose", "check")
 NAMES = ("Do", "Do#", "Re", "Mib", "Mi", "Fa", "Fa#", "Sol", "Lab", "La", "Sib", "Si")  # usual spelling of chord roots
 BPM_MIN, BPM_MAX = sc.BPM_MIN, sc.BPM_MAX
 STALE_DAYS = 7

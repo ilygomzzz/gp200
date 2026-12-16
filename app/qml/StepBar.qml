@@ -19,6 +19,6 @@ Rectangle {
         Btn { visible: bar.s.reading === true; primary: true; text: "Practicar"; onClicked: route.open(bar.s.id) }
         Btn { visible: !!bar.s.to; text: "Quedarme aquí"; onClicked: route.stay() }
         Btn { visible: bar.s.read === true && !bar.s.reading && !bar.s.to; text: "Explicación"; onClicked: route.read(bar.s.id) }
-        Btn { visible: (bar.s.done === true || !!bar.s.to) && !bar.s.reading; primary: true; text: bar.s.to ? "Ir ya" : "Siguiente paso"; onClicked: bar.s.to ? route.go() : route.goOn() }
+        Btn { visible: (bar.s.done === true || bar.s.free === true || !!bar.s.to) && !bar.s.reading; primary: true; text: bar.s.to ? "Ir ya" : "Siguiente paso"; onClicked: bar.s.to ? route.go() : route.goOn() }
     }
 }

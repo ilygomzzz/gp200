@@ -22,14 +22,20 @@ class Step:
     read: dict | None = None  # settings of the lesson's explanation page
 
 
-PARTS = {"scales": "otra caja", "chords": "otra pareja de acordes"}  # steps made of several separate runs: what the next run is
+PARTS = {"scales": "otra caja", "chords": "otra pareja de acordes", "check": "toca algo tuyo"}  # steps made of several separate runs: what the next run is
 
 
-def part(step): return PARTS.get(step.lesson) if step.lesson == "scales" or step.id == "swap" else None
+def part(step): return PARTS.get(step.lesson) if step.lesson in ("scales", "check") or step.id == "swap" else None
 
 
 def _neck(strings, natural=True): return tuple(tr.key(s, f) for s, f in tr.positions(12, natural, strings))
 def _k(prefix, items): return tuple(f"{prefix}:{i}" for i in items)
+
+
+def _check(i):
+    """Last step of a stage (spec 014): the test without help passed and one free take played."""
+    return Step(f"check{i + 1}", "check", 1, "Control: sin ayuda y tocando algo tuyo", "Para ver qué puedes sacar de esta etapa. Escucho lo que tocas y te digo qué cambiaría.", "partes",
+                (f"u:{i}", f"m:{i}"), 2, {"stage": i}, best=-1, read={"stage": i})
 
 
 _open = sorted(c.key for c in chords.BY_SET[0])
@@ -82,6 +88,7 @@ STAGES = (
              {"strings": (1, 2, 3, 4, 5, 6), "notes": "all"}),
     )),
 )
+STAGES = tuple((name, (*group, _check(i))) for i, (name, group) in enumerate(STAGES))
 STEPS = tuple(s for _, group in STAGES for s in group)
 BY_ID = {s.id: s for s in STEPS}
 
