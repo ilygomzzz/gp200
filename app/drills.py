@@ -79,6 +79,7 @@ class Drill(QObject):
         self.q, self.n, self.hits, self.wait, self.last, self.asked = None, 0, 0, False, None, {}
         self.fb, self.rings, self.offsets, self.lit, self.summary, self.onsets = {"kind": "", "text": ""}, [], [], -1, [], []
         self.t0 = self.beat_s = 0.0
+        self.ended = False  # the run got to its end by itself
 
     # ---- settings (ints only in meta)
     def get(self, name, default=0, n=None):
@@ -189,7 +190,7 @@ class Drill(QObject):
             self.changed.emit()
 
     def finish(self):
-        self.summary = self.score()
+        self.summary, self.ended = self.score(), True
         self.stop()
 
     def score(self):
@@ -274,6 +275,7 @@ class Drill(QObject):
     def on_struck(self):
         if self.calibrating:
             self.onsets.append(self.clock())
+            self.changed.emit()
         elif self.running:
             self.hit(self._when(0.0))
 

@@ -874,7 +874,7 @@ class DrillView(QObject):
         card = d.card()
         total = d.n if d.exercise in d.CLICK or (d.ID == "chords" and d.exercise == 3) else d.LEN
         return {"id": d.ID, "name": d.NAME, "help": d.HELP, "exercises": list(d.EXERCISES), "exercise": d.exercise, "options": d.options(), "running": d.running,
-                "wait": d.wait, "calibrating": d.calibrating, "needsCalibration": d.needs_calibration(), "click": d.exercise in d.CLICK, "bpm": d.bpm, "lit": d.lit,
+                "wait": d.wait, "calibrating": d.calibrating, "heard": len(d.onsets), "needsCalibration": d.needs_calibration(), "click": d.exercise in d.CLICK, "bpm": d.bpm, "lit": d.lit,
                 "title": card["title"], "sub": card["sub"], "body": d.body(), "reading": d.reading, "chips": d.chips(), "choices": d.choices(), "actions": d.actions(),
                 "fb": d.fb, "step": f"{d.n} de {total}" if d.running and total == d.LEN and not d.more() else "", "summary": d.summary, "note": d.note,
                 "error": d.t.error or d.scales.error, "canSkip": bool(d.running and d.q and "key" in d.q),
@@ -971,6 +971,7 @@ class TodayView(QObject):
 class PathView(QObject):
     """spec 013: QML adapter (context `route`) over `path`: the ordered steps, the next one and the one being practised."""
     changed, stepsChanged = pyqtSignal(), pyqtSignal()
+    MAX = 30  # questions in a row on one step: then it is left for another day and the route goes on
     END_MS, GO_MS = 500, 4000  # the last answer stays on screen (shorter than the wait for the next question), then time to read what comes next
 
     def __init__(self, tview):
@@ -994,10 +995,19 @@ class PathView(QObject):
 
     def _running(self): return any(m.running for m in (self.tv.t, self.tv.scales, *self.tv.drills.values()))
 
-    def _more(self):
-        """A run of the open step goes on until its goal, unless the learner changed what is asked."""
+    def _drill(self):
+        """The open step's lesson, unless the learner changed what is asked."""
         s, d = self.cur, self.cur and self.tv.drills.get(self.cur.lesson)
-        return bool(d and not self.tv.routine.blocks and d.exercise == s.ex and all(d.meta.get(k) == v for k, v in s.opts.items()) and not path.done(s, self.data))
+        return d if d and not self.tv.routine.blocks and d.exercise == s.ex and all(d.meta.get(k) == v for k, v in s.opts.items()) else None
+
+    def _more(self):
+        """A run of the open step goes on until its goal, up to MAX questions."""
+        d = self._drill()
+        return bool(d and d.n < self.MAX and not path.done(self.cur, self.data))
+
+    def _target(self):
+        """Where the route goes from here: the first step still to learn, or past this one if it is being left for later."""
+        return path.following(self.data, None if path.done(self.cur, self.data) else self.cur)
 
     def _check(self):
         """The goal of the open step has just been reached: end the run and go to the next one. Same for one part of it (a scale box, a pair of chords)."""
@@ -1006,6 +1016,10 @@ class PathView(QObject):
         elif self.cur and not (self.was or self.leaving or self.opening or self.tv.routine.blocks) and path.done(self.cur, self.data):
             self.was, self.leaving = True, "end"
             self.timer.start(self.END_MS)
+        elif not self.leaving and (d := self._drill()) and d.ended and not d.running and self._target():  # a whole run without the goal, or a review: go on too
+            d.ended, self.was, self.leaving = False, True, "go"
+            self.timer.start(self.GO_MS)
+            self.changed.emit()
         elif (self.cur and path.part(self.cur) and not (self.was or self.leaving or self.opening or self.tv.routine.blocks or self._running())
               and (n := path.count(self.cur, self.data)) > self.got):
             self.got, self.leaving = n, "go"
@@ -1016,7 +1030,7 @@ class PathView(QObject):
         if self.leaving == "go":
             return self.go()
         self.tv._stop_all()
-        self.leaving = "go" if path.following(self.data) else ""
+        self.leaving = "go" if self._target() else ""
         if self.leaving:
             self.timer.start(self.GO_MS)
         self.changed.emit()
@@ -1029,11 +1043,14 @@ class PathView(QObject):
     def _coming(self):
         if self.leaving != "go":
             return ""
-        return f"¡Paso conseguido! Pasamos a: {path.following(self.data).title}" if self.was else f"¡Conseguido! Ahora, {path.part(self.cur)}"
+        head = "¡Paso conseguido!" if path.done(self.cur, self.data) else "Por hoy basta, este paso volverá a salir."
+        return f"{head} Pasamos a: {self._target().title}" if self.was else f"¡Conseguido! Ahora, {path.part(self.cur)}"
 
     @pyqtSlot()
     def stay(self):
         self.timer.stop()
+        if d := self._drill():
+            d.ended = False
         self.leaving = ""
         self.changed.emit()
 
@@ -1092,7 +1109,7 @@ class PathView(QObject):
 
     @pyqtSlot()
     def goOn(self):
-        s = path.following(self.data)
+        s = self._target()
         self.open(s.id) if s else self.tv.back()
 
     @pyqtSlot(str, bool)

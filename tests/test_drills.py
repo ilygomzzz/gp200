@@ -108,12 +108,23 @@ class ChordsRun(unittest.TestCase):
             clock.t += 2
             if k == 0:
                 d.on_chord(strum_of([m + 1 for m in d.q["chord"].midis]), 0.25)
-                self.assertEqual(d.fb["kind"], "wrong")
+                self.assertEqual((d.fb["kind"], d.q["missed"]), ("info", False))  # one bad strum is not a failed chord
             d.on_chord(strum_of(d.q["chord"].midis), 0.25)
             self.assertTrue(d.wait)
             run_todo(d)
         self.assertFalse(d.running)
-        self.assertEqual(d.summary, ["9 de 10 a la primera"])
+        self.assertEqual(d.summary, ["10 de 10 a la primera"])
+
+    def test_a_chord_that_does_not_come_out_is_left_for_later(self):
+        d, clock = lesson(chords.Chords)
+        d.start()
+        key, bad = d.q["key"], strum_of([m + 1 for m in d.q["chord"].midis])
+        for _ in range(d.TRIES):
+            clock.t += 2
+            d.on_chord(bad, 0.25)
+        self.assertEqual((d.n, d.hits, d.wait, d.stat[key]["miss"]), (1, 0, True, 1))
+        run_todo(d)
+        self.assertNotEqual(d.q["key"], key)
 
     def test_note_by_note_and_ringing_string(self):
         d, clock = lesson(chords.Chords, exercise=1)

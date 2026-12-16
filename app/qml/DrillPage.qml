@@ -69,7 +69,7 @@ Flickable {
                     }
                     Text {
                         visible: text !== ""; Layout.fillWidth: true; elide: Text.ElideRight; color: T.dim; font.pixelSize: T.font_body; font.family: T.font
-                        text: fl.v.calibrating ? "Se mide el retardo de tu sonido; solo hace falta una vez por salida de audio"
+                        text: fl.v.calibrating ? "Golpes oídos: " + fl.v.heard + ". Se mide el retardo de tu sonido, solo una vez por salida de audio"
                               : !fl.run && fl.v.needsCalibration ? "Primero se calibra el retardo de tu sonido (unos segundos)" : fl.v.sub || ""
                     }
                     Flow {

@@ -102,7 +102,10 @@ def ready(step, data, key):
 
 def count(step, data): return min(step.need, sum(ready(step, data, k) for k in step.keys))
 def done(step, data): return step.id in data.get("path", {}).get("known", []) or count(step, data) >= step.need
-def following(data): return next((s for s in STEPS if not done(s, data)), None)
+def following(data, after=None):
+    """The first step still to learn; with `after`, the next one past that step, then back to the earlier ones (never itself)."""
+    i = STEPS.index(after) + 1 if after else 0
+    return next((s for s in STEPS[i:] + STEPS[:i] if s is not after and not done(s, data)), None)
 
 
 def mark(step, data, on):

@@ -114,6 +114,7 @@ class Chords(Drill):
     HELP = "Rasguea y deja sonar: se escucha si suenan todas las notas. Con un preset limpio acierta más."
     EXERCISES = ("Toca el acorde", "Nota a nota", "Cambios en 1 minuto", "Progresión")
     CLICK = (4,)
+    TRIES = 3  # bad strums before a chord is left for later: plucking a string to place the fingers is not a failed chord
     NOW = 60  # seconds of the changes exercise
 
     def _reset(self):
@@ -158,7 +159,7 @@ class Chords(Drill):
         return [ALL[a], ALL[b]]
 
     def question(self):
-        self.i = 0
+        self.i = self.bad = 0
         c = ALL[self.draw([c.key for c in self.group()])]
         return {"key": c.key, "chord": c}
 
@@ -218,13 +219,23 @@ class Chords(Drill):
             return
         ok, why = verdict(st, c.pcs, c.note)
         if self.exercise == 1:
-            return self.right(f"{c.name}: suena entero") if ok else self.wrong(why)
+            return self.right(f"{c.name}: suena entero") if ok else self._again(why)
         if ok:
             self.hits, self.n, self.i = self.hits + 1, self.n + 1, self.i + 1
             self.fb = {"kind": "ok", "text": f"{c.name} bien"}
         else:
             self.fb = {"kind": "wrong", "text": why}
         self.changed.emit()
+
+    def _again(self, why):
+        self.bad += 1
+        if self.bad < self.TRIES:
+            self.fb = {"kind": "info", "text": f"{why}. Prueba otra vez"}
+            return self.changed.emit()
+        self.wrong(f"{why}. Lo dejamos para luego")
+        self.n, self.wait = self.n + 1, True
+        self.changed.emit()
+        self.later(2 * self.NEXT_MS, self.ask)
 
     def heard(self, midi, onset):
         if self.exercise != 2 or not self.q:

@@ -78,6 +78,31 @@ class Onset:
         return hit
 
 
+class Attack:
+    """Pluck or strum by change of timbre: the share of the spectrum that is new against two hops ago. Unlike `Onset` it needs no rise in level,
+    so it hears attacks over ringing strings and through a compressed or distorted preset. `push(window, rms, t)` -> bool; refractory 100 ms."""
+    # Synthetic strums and notes at 60-120 hits a minute, clean to heavy drive: 19-20 of 20 heard (`Onset`: 1 with drive), none invented in a ringing chord.
+    # shortcut: a wide vibrato also counts, harmless for rhythm and chords; don't arm single notes with it as it is.
+    # On the user's guitar (2026-12-16) an attack is 0.5-0.8 new, a ringing string 0-0.05; letting go of the strings 0.1-0.25, but quiet: hence `floor`.
+    NEW, GAP = 0.15, 0.1
+
+    def __init__(self):
+        self.prev, self.last, self.han = [None, None], -1e9, np.hanning(WIN)
+
+    def push(self, w, rms, t, floor=0.004, sure=False):
+        """`sure`: the level already says it is an attack; nothing under `floor` counts."""
+        m = np.sqrt(np.abs(np.fft.rfft(w * self.han))[3:340])  # 70 Hz to 8 kHz
+        old, self.prev = self.prev[0], [self.prev[1], m]
+        new = 0.0
+        if old is not None:  # each bin against its neighbours too: a bend is not an attack
+            wide = np.maximum(old, np.maximum(np.append(old[1:], 0), np.insert(old[:-1], 0, 0)))
+            new = float(np.maximum(0, m - wide).sum() / (m.sum() + 1e-9))
+        if t - self.last < self.GAP or rms < floor or not (sure or new > self.NEW):
+            return False
+        self.last = t
+        return True
+
+
 class NoteTracker:
     """Frames -> one event per plucked note: after an onset the pitch must stay within +-40 c of itself for 3 hops;
     then `push` returns (midi, cents, t, t_onset) once. A ringing string never re-fires, even if its pitch drifts: only a new
@@ -126,12 +151,12 @@ class NoteTracker:
 
     def quieter(self): self.ref *= 0.85  # a quieter preset or a softer hand is followed after a few notes
 
-    def strum(self):
-        """Was the last attack a real strum, not a brush?"""
-        if self.peak < self.LOUD * self.ref:
+    def strum(self, peak):
+        """Was an attack this loud a real strum, not a brush?"""
+        if peak < self.LOUD * self.ref:
             self.quieter()
             return False
-        self.learn(0.6 * self.peak)  # `ref` is about single notes; a chord is louder
+        self.learn(0.6 * peak)  # `ref` is about single notes; a chord is louder
         return True
 
 
@@ -255,6 +280,7 @@ if QObject is not None:
             self.proc = self.pre = None
             self.want_chords, self.tail, self.chord_at = False, np.zeros(0), None
             self.buf, self.ring, self.t, self.tracker = b"", np.zeros(0), 0.0, NoteTracker()
+            self.attack, self.loud = Attack(), 0.0  # loud: peak level since the last attack
             self.dog = QTimer(self)
             self.dog.setSingleShot(True)
             self.dog.setInterval(2000)
@@ -275,6 +301,7 @@ if QObject is not None:
             if self.proc or self.pre:
                 return
             self.buf, self.ring, self.t, self.tracker = b"", np.zeros(0), 0.0, NoteTracker(ref=self.tracker.ref)
+            self.attack = Attack()
             self.tail, self.chord_at = np.zeros(0), None
             self._set("on")
             if self.check:  # a missing --target silently falls back to the default source (the mic): verify it exists first
@@ -346,17 +373,19 @@ if QObject is not None:
                 ev = self.tracker.push(f0, conf, rms, self.t)
                 if ev:
                     self.played.emit(ev[0], ev[1], ev[2] - ev[3])
-                if self.tracker.hit:
+                hit = self.attack.push(w, rms, self.t, max(0.004, 0.15 * self.tracker.ref), self.tracker.hit)
+                self.loud = rms if hit else max(self.loud, rms)
+                if hit:
                     self.struck.emit()
                 if self.want_chords:
-                    self._chord(w[-HOP:])
+                    self._chord(w[-HOP:], hit)
                 self.ring = self.ring[HOP:]
 
-        def _chord(self, hop):
+        def _chord(self, hop, hit):
             self.tail = np.concatenate((self.tail, hop))[-CHORD_N:]
-            if self.tracker.hit:
+            if hit:
                 self.chord_at = self.t + 0.25  # the look starts 80 ms after the attack; a new strum restarts the wait
             if self.chord_at is not None and self.t >= self.chord_at and len(self.tail) == CHORD_N:
                 at, self.chord_at = self.chord_at, None
-                if self.tracker.strum():
+                if self.tracker.strum(self.loud):
                     self.chord.emit(strengths(self.tail), self.t - at + 0.25)

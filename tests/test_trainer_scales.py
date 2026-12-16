@@ -151,7 +151,8 @@ class Pure(unittest.TestCase):
         clicks = [10.0 + n for n in range(8)]
         self.assertEqual(S.calibrate([c + 0.18 for c in clicks], clicks), 180)
         self.assertEqual(S.calibrate([c + 0.18 + (0.01 if n % 2 else -0.01) for n, c in enumerate(clicks)], clicks), 180)
-        self.assertIsNone(S.calibrate([c + 0.18 for c in clicks[:5]], clicks))  # too few
+        self.assertIsNone(S.calibrate([c + 0.18 for c in clicks[:4]], clicks))  # too few
+        self.assertEqual(S.calibrate([c + 0.18 for c in clicks] + [clicks[2] + 0.6, clicks[4] + 0.45], clicks), 180)  # stray hits
         self.assertIsNone(S.calibrate([c + (0.05 if n % 2 else 0.2) for n, c in enumerate(clicks)], clicks))  # spread 150 ms
         self.assertEqual(S.calibrate([c - 0.04 for c in clicks], clicks), -40)  # played early: the model rejects it
 
@@ -245,7 +246,7 @@ class Run(unittest.TestCase):
         s.on_played(60, 0.0, 0.0, 100.2)
         s._calib_done()
         self.assertIsNone(s.lat_ms)
-        self.assertEqual(s.calib_msg, "Repite: no se oyeron 6 golpes")
+        self.assertEqual(s.calib_msg, "Repite: un golpe por clic, hacen falta 5 seguros")
 
     def test_negative_calibration_is_rejected(self):
         s, _, _ = mk(exercise=2)

@@ -132,10 +132,29 @@ class Route(unittest.TestCase):
             d.right("")
             d.ask()
         self.assertFalse(d.running)
+        self.assertEqual((r.leaving, r._target().id), ("go", "neck65"))  # and on to what is still to learn
+        r.stay()
+        d.changed.emit()
+        self.assertEqual(r.leaving, "")
         tv2, r2 = app()
         r2.open("open")
         tv2.drills["chords"].pick_opt("set", 1)  # something else than the step: normal runs too
         self.assertFalse(r2._more())
+
+    def test_a_step_that_resists_is_left_for_another_day(self):
+        tv, r = app()
+        r.open("open")
+        d = tv.drills["chords"]
+        d.start()
+        for _ in range(r.MAX):
+            self.assertTrue(d.running)
+            d.wrong("")
+            d.n += 1
+            d.ask()
+        self.assertFalse(d.running)
+        self.assertEqual((r.leaving, r.now["to"]), ("go", "Por hoy basta, este paso volverá a salir. Pasamos a: Pentatónica menor, caja 1"))
+        r._tick()
+        self.assertEqual((r.now["id"], r.leaving), ("penta1", ""))
 
     def test_steps_in_parts_set_up_the_next_part(self):
         tv, r = app()

@@ -7,6 +7,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 import audio  # noqa: E402
+import synth  # noqa: E402
 
 SR = audio.SR
 RNG = np.random.default_rng(1)
@@ -105,6 +106,19 @@ class Events(unittest.TestCase):
         gap = RNG.normal(0, 0.0005, SR // 4)
         sig = np.concatenate([x for _ in range(8) for x in (gap, tone(45, 0.5, 0.02, 0.0005, 3))])
         self.assertGreaterEqual(len(run(sig)), 4)
+
+    def test_strums_over_a_ringing_driven_chord_are_all_heard(self):
+        n, step = 12, 0.5
+        x = synth.render([e for i in range(n) for e in synth.strum([45, 52, 57, 60, 64], 0.5 + i * step, 1.5)])
+        for drive in (1, 10):
+            ls, hits, looks = audio.Listener(check=False), [], []
+            ls.want_chords = True
+            ls.struck.connect(lambda: hits.append(ls.t))
+            ls.chord.connect(lambda st, lag: looks.append(st))
+            ls.feed(0.3 * np.tanh(drive * x))
+            self.assertEqual((len(hits), len(looks)), (n, n), drive)
+            late = [t - 0.5 - i * step for i, t in enumerate(hits)]
+            self.assertLess(max(late) - min(late), 0.06)
 
     def test_a_brush_is_not_a_strum(self):
         gap, out = RNG.normal(0, 0.001, SR // 4), []
@@ -221,7 +235,6 @@ class ListenerQt(unittest.TestCase):
         L.feed(np.concatenate((RNG.normal(0, 0.001, SR // 4), tone(40, 0.8, decay=2))))
         self.assertGreater(len(frames), 10)
         self.assertEqual([p[0] for p in played], [40])
-        import synth
         L, strums, hits = audio.Listener(check=False), [], []
         L.want_chords = True
         L.chord.connect(lambda st, lag: strums.append((st, lag)))

@@ -147,11 +147,12 @@ def on_time(ms):
 
 
 def calibrate(onsets, clicks, period=1.0):
-    """Median onset-minus-click offset (ms) or None when < 6 onsets or the spread passes 60 ms (D4). Negative = played before the click: the caller rejects it."""
+    """Median onset-minus-click offset (ms), or None unless 5 onsets agree within 60 ms of it and they are most of what was heard. Negative = played before the click: the caller rejects it."""
     offs = [((o - clicks[0] + 0.1) % period - 0.1) * 1000 for o in onsets if clicks[0] - 0.1 <= o < clicks[-1] + period - 0.1]
-    if len(offs) < 6 or max(offs) - min(offs) > 60:
+    near = [o for o in offs if abs(o - median(offs)) <= 60]  # a stray or late hit doesn't spoil the rest
+    if len(near) < 5 or len(near) <= len(offs) / 2:
         return None
-    return min(LAT_MAX, round(median(offs)))
+    return min(LAT_MAX, round(median(near)))
 
 
 def valid(d):
@@ -321,7 +322,7 @@ class Scales(QObject):
     def save_latency(self, lat):
         """`calibrate` result -> (accepted, message); shared by every lesson with a click."""
         if lat is None:
-            return False, "Repite: no se oyeron 6 golpes"
+            return False, "Repite: un golpe por clic, hacen falta 5 seguros"
         if lat < 0:
             return False, "Repite: tocaste antes del clic"
         self._set(lat_ms=lat, lat_dev=self.device())
