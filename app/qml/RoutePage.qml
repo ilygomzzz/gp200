@@ -80,7 +80,7 @@ FocusScope {
         id: foot
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         wrapMode: Text.WordWrap
-        text: "Los pasos se marcan solos. Una nota, un acorde o un intervalo cuenta con tres intentos o más y un 80 % a la primera. Puedes abrir cualquier paso, aunque no le toque."
+        text: "Los pasos se marcan solos. Una nota, un acorde o un intervalo cuenta con tres intentos o más y un 80 % a la primera en los cinco últimos. Al conseguir un paso se abre el siguiente. Puedes abrir cualquier paso, aunque no le toque."
         color: T.dim; font.pixelSize: T.font_small; font.family: T.font
     }
 }

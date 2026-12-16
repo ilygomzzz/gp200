@@ -87,6 +87,40 @@ class Route(unittest.TestCase):
         tv.routine.start()  # the daily session takes over
         self.assertEqual(r.now, {})
 
+    def test_reaching_the_goal_ends_the_run_and_opens_the_next_step(self):
+        tv, r = app()
+        s = path.STEPS[0]
+        for k in s.keys:
+            tv.t.stats[k] = {"hit": 2, "miss": 9, "ms": 0, "last": "", "r": "011"}  # old misses don't hold it back
+        r.open(s.id)
+        tv.t.start()
+        for _ in range(60):
+            if r.leaving:
+                break
+            tv.t.q["t0"] -= 1000
+            tv.t.on_played(tv.t.q["midi"])
+            tv.t._next()
+        self.assertEqual((r.leaving, tv.t.running, r.now["to"]), ("end", True, ""))
+        r._tick()
+        self.assertEqual((r.leaving, tv.t.running, r.now["to"]), ("go", False, path.STEPS[1].title))
+        r._tick()
+        self.assertEqual((r.now["id"], r.leaving, r.timer.isActive()), (path.STEPS[1].id, "", False))
+        r.open(s.id)  # reviewing a finished step never throws you out
+        tv.t.start()
+        self.assertEqual(r.leaving, "")
+
+    def test_the_move_can_be_stopped(self):
+        for stop in (lambda tv, r: r.stay(), lambda tv, r: tv.t.start(), lambda tv, r: tv.back()):
+            tv, r = app()
+            r.open("neck65")
+            for k in path.STEPS[0].keys:
+                tv.t.stats[k] = {"hit": 3, "miss": 0, "ms": 0, "last": ""}
+            tv.t.changed.emit()
+            r._tick()
+            self.assertTrue(r.timer.isActive())
+            stop(tv, r)
+            self.assertEqual((r.leaving, r.timer.isActive()), ("", False))
+
 
 if __name__ == "__main__":
     unittest.main()

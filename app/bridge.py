@@ -1,7 +1,7 @@
 """QML view-models (spec 004): `Board` over Workbench/Pedal, `ChatView` over ChatHub. No pedal state of their own; QML never sees Device."""
 import copy
 
-from PyQt6.QtCore import QObject, QVariant, pyqtProperty, pyqtSignal, pyqtSlot
+from PyQt6.QtCore import QObject, QVariant, QTimer, pyqtProperty, pyqtSignal, pyqtSlot
 
 import audio
 import path
@@ -971,19 +971,52 @@ class TodayView(QObject):
 class PathView(QObject):
     """spec 013: QML adapter (context `route`) over `path`: the ordered steps, the next one and the one being practised."""
     changed, stepsChanged = pyqtSignal(), pyqtSignal()
+    END_MS, GO_MS = 500, 4000  # the last answer stays on screen (shorter than the wait for the next question), then time to read what comes next
 
     def __init__(self, tview):
         super().__init__()
         self.tv, self.cur, self.opening = tview, None, False
+        self.was, self.leaving = False, ""  # was: the step needs no "done" any more; leaving: "" | "end" (stopping the run) | "go" (counting down)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self._tick)
         tview.lessonChanged.connect(self._moved)
         tview.routine.changed.connect(self.changed)
         for m in (tview, tview.scales, *tview.drills.values()):
             m.changed.connect(self.changed)
+            m.changed.connect(self._check)
 
     @property
     def data(self): return self.tv.t.data
 
+    def _running(self): return any(m.running for m in (self.tv.t, self.tv.scales, *self.tv.drills.values()))
+
+    def _check(self):
+        """The goal of the open step has just been reached: end the run and go to the next one."""
+        if self.leaving == "go" and self._running():  # they started again: they want to stay
+            self.stay()
+        elif self.cur and not (self.was or self.leaving or self.opening or self.tv.routine.blocks) and path.done(self.cur, self.data):
+            self.was, self.leaving = True, "end"
+            self.timer.start(self.END_MS)
+
+    def _tick(self):
+        if self.leaving == "go":
+            return self.goOn()
+        self.tv._stop_all()
+        self.leaving = "go" if path.following(self.data) else ""
+        if self.leaving:
+            self.timer.start(self.GO_MS)
+        self.changed.emit()
+
+    @pyqtSlot()
+    def stay(self):
+        self.timer.stop()
+        self.leaving = ""
+        self.changed.emit()
+
     def _moved(self):
+        self.timer.stop()
+        self.leaving = ""
         if not self.opening:
             self.cur = None
         self.stepsChanged.emit()
@@ -1014,11 +1047,11 @@ class PathView(QObject):
         if not self.cur or self.tv.routine.blocks:
             return {}
         d = self.tv.drills.get(self.cur.lesson)
-        return {**self._row(self.cur), "reading": bool(d and d.reading)}
+        return {**self._row(self.cur), "reading": bool(d and d.reading), "to": path.following(self.data).title if self.leaving == "go" else ""}
 
     def _open(self, s, ex, opts=None):
         self.tv.routine.end()  # one guide at a time
-        self.cur, self.opening = s, True
+        self.cur, self.opening, self.was = s, True, path.done(s, self.data)
         path.apply(s, self.tv.open_at(s.lesson, ex), opts)
         self.opening = False
         self.changed.emit()

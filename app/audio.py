@@ -81,16 +81,23 @@ class Onset:
 class NoteTracker:
     """Frames -> one event per plucked note: after an onset the pitch must stay within +-40 c of itself for 3 hops;
     then `push` returns (midi, cents, t, t_onset) once. A ringing string never re-fires, even if its pitch drifts: only a new
-    pluck (onset) does."""
+    pluck (onset) does. A string that is only brushed doesn't count: the attack must reach LOUD of `ref` (how hard this player
+    usually plucks) and still ring at RING of its own peak."""
+    # Measured on the user's guitar (2026-12-16): plucked notes peak at 0.08-0.2 RMS, handling noise between phrases at 0.02-0.055.
+    LOUD, RING, REF = 0.35, 0.3, 0.1
 
-    def __init__(self, hop_s=HOP / SR):
+    def __init__(self, hop_s=HOP / SR, ref=REF):
         self.onset, self.armed, self.cand, self.cnt, self.hop_s = Onset(hop_s), False, None, 0, hop_s
         self.since, self.t_onset, self.hit = 0, 0.0, False
+        self.ref, self.peak, self.soft = ref, 0.0, False
 
     def push(self, f0, conf, rms, t):
         self.hit = self.onset.push(rms, t)  # this hop is a pluck
         if self.hit:
-            self.armed, self.cand, self.cnt, self.since, self.t_onset = True, None, 0, 0, t
+            self.armed, self.cand, self.cnt, self.since, self.t_onset, self.peak, self.soft = True, None, 0, 0, t, 0.0, False
+        if self.peak < self.LOUD * self.ref <= rms:  # the pluck itself after a brush: what was heard so far was the brush
+            self.cand, self.cnt = None, 0
+        self.peak = max(self.peak, rms)
         if conf < 0.8 or f0 <= 0 or rms < self.onset.floor:
             self.cand, self.cnt = None, 0
             self.since += 1
@@ -104,8 +111,13 @@ class NoteTracker:
             self.cand, self.cnt = c, 1
         self.since += 1
         if self.cnt >= 3 and self.armed:
-            self.armed = False
-            return midi, cents, t, self.t_onset
+            if self.peak < self.LOUD * self.ref:
+                if not self.soft:  # once per attack: a quieter preset or a softer hand is followed after a few notes
+                    self.soft, self.ref = True, self.ref * 0.85
+                self.armed = self.since < 20
+            elif rms >= self.RING * self.peak:
+                self.armed, self.ref = False, self.ref + 0.3 * (self.peak - self.ref)
+                return midi, cents, t, self.t_onset
         return None
 
 
@@ -248,7 +260,7 @@ if QObject is not None:
         def start(self):
             if self.proc or self.pre:
                 return
-            self.buf, self.ring, self.t, self.tracker = b"", np.zeros(0), 0.0, NoteTracker()
+            self.buf, self.ring, self.t, self.tracker = b"", np.zeros(0), 0.0, NoteTracker(ref=self.tracker.ref)
             self.tail, self.chord_at = np.zeros(0), None
             self._set("on")
             if self.check:  # a missing --target silently falls back to the default source (the mic): verify it exists first

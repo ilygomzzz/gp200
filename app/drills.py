@@ -19,7 +19,7 @@ def valid(d):
     if not isinstance(d, dict) or not isinstance(d.get("meta", {}), dict) or not isinstance(d.get("stat", {}), dict):
         return False
     return (all(type(v) is int or (isinstance(v, list) and all(type(x) is int for x in v)) for v in d.get("meta", {}).values())
-            and all(isinstance(v, dict) and all(type(v.get(x, 0)) is int for x in ("hit", "miss", "ms", "best")) and isinstance(v.get("last", ""), str)
+            and all(isinstance(v, dict) and all(type(v.get(x, 0)) is int for x in ("hit", "miss", "ms", "best")) and isinstance(v.get("last", ""), str) and isinstance(v.get("r", ""), str)
                     for v in d.get("stat", {}).values()))
 
 
@@ -28,11 +28,6 @@ def stale(st, today):
         return (today - date.fromisoformat(st["last"])).days >= STALE_DAYS
     except (KeyError, ValueError):
         return False
-
-
-def known(st):
-    n = st.get("hit", 0) + st.get("miss", 0)
-    return n >= 3 and st.get("hit", 0) >= 0.8 * n
 
 
 STEP = (0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6)  # letters between a root and the note n semitones above
@@ -136,7 +131,7 @@ class Drill(QObject):
 
     def pct(self):
         u = self.universe()
-        return round(100 * sum(known(self.stat.get(k, {})) for k in u) / len(u)) if u else 0
+        return round(100 * sum(tr.known(self.stat.get(k, {})) for k in u) / len(u)) if u else 0
 
     def draw(self, keys):
         """Weighted draw: unseen, failed and slow keys first, then those not seen for a week; never the same twice in a row."""
@@ -146,9 +141,7 @@ class Drill(QObject):
 
     def record(self, key, hit, ms=0, best=None):
         st = self.stat.setdefault(key, {"hit": 0, "miss": 0, "ms": 0, "last": "", "best": 0})
-        st["hit" if hit else "miss"] += 1
-        st["ms"] += int(ms) if hit else 0
-        st["last"] = date.today().isoformat()
+        tr.tally(st, hit, ms)
         if best is not None:
             st["best"] = max(st.get("best", 0), int(best))
         self.t._save()

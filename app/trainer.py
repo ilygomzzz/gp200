@@ -60,7 +60,7 @@ def judge_every(s, pc, midi, zone, found):
 
 def lesson_pct(data):
     """Lesson map progress (%): neck = positions (of 150) with >= 3 tries and >= 80 % hits; scales = boxes (of 71) with a clean run."""
-    ok = sum(1 for v in data.get("pos", {}).values() if v.get("hit", 0) + v.get("miss", 0) >= 3 and v.get("hit", 0) >= 0.8 * (v.get("hit", 0) + v.get("miss", 0)))
+    ok = sum(1 for v in data.get("pos", {}).values() if known(v))
     boxes = sum(1 for v in data.get("scales", {}).get("box", {}).values() if isinstance(v, dict) and v.get("clean", 0) >= 1)
     return {"neck": round(100 * ok / 150), "scales": round(100 * boxes / 71)}
 
@@ -73,11 +73,25 @@ def key(s, f):
     return f"{s}:{f}"
 
 
+def tally(st, hit, ms):
+    """Adds one try to a stat. `r` = the last 5 tries ("1" right, "0" wrong): old misses stop counting once it goes well."""
+    st["hit" if hit else "miss"] += 1
+    st["ms"] += int(ms) if hit else 0
+    st["last"], st["r"] = date.today().isoformat(), (st.get("r", "") + "01"[hit])[-5:]
+
+
+def known(st):
+    """80 % right in the last 5 tries, 3 at least (stats from before `r` existed: in all of them)."""
+    r = st.get("r", "")
+    hit, n = (r.count("1"), len(r)) if len(r) >= 3 else (st.get("hit", 0), st.get("hit", 0) + st.get("miss", 0))
+    return n >= 3 and hit >= 0.8 * n
+
+
 def weight(st):
     n = (st.get("hit", 0) + st.get("miss", 0)) if st else 0
     if not n:
         return 3.0  # unseen
-    w = 1 + 3 * st.get("miss", 0) / n
+    w = 1 + 3 * st.get("miss", 0) / n if known(st) else 6  # what is still to learn comes up most
     return w + (1 if st.get("hit") and st.get("ms", 0) / st["hit"] > 3000 else 0)
 
 
@@ -124,7 +138,7 @@ class Trainer(QObject):
         pos, meta = d.get("pos", {}), d.get("meta", {})
         return (isinstance(pos, dict) and ("scales" not in d or scales.valid(d["scales"])) and isinstance(meta, dict)
                 and all(drills.valid(d[k]) for k in drills.IDS if k in d) and ("today" not in d or routine.valid(d["today"])) and ("path" not in d or path.valid(d["path"]))
-                and all(re.fullmatch(r"[1-6]:\d+", k) and isinstance(v, dict) and all(isinstance(v.get(x, 0), int) for x in ("hit", "miss", "ms"))
+                and all(re.fullmatch(r"[1-6]:\d+", k) and isinstance(v, dict) and all(isinstance(v.get(x, 0), int) for x in ("hit", "miss", "ms")) and isinstance(v.get("r", ""), str)
                         for k, v in pos.items())
                 and isinstance(meta.get("exercise", 0), int) and meta.get("zone", 12) in (12, 24) and meta.get("notes", "nat") in ("nat", "all")
                 and isinstance(meta.get("best", 0), int) and isinstance(meta.get("lesson", ""), str)
@@ -267,9 +281,7 @@ class Trainer(QObject):
 
     def _record(self, s, f, hit, ms=0):
         st = self.stats.setdefault(key(s, f), {"hit": 0, "miss": 0, "ms": 0, "last": ""})
-        st["hit" if hit else "miss"] += 1
-        st["ms"] += int(ms) if hit else 0
-        st["last"] = date.today().isoformat()
+        tally(st, hit, ms)
         self._save()
 
     def _miss(self):

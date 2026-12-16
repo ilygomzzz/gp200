@@ -6,14 +6,20 @@ Written inline in one session, no designer/reviewer agents.
 ## What it does
 - `app/path.py`: 31 steps in 6 stages (Situarte, Entender los acordes, Moverte por el mástil, Entender las tonalidades, Tocar con música, Más color y soltura). Stages mix lessons on purpose.
 - A step = a lesson exercise with its settings, one sentence on why, and a goal. Opening it sets everything up; theory and chord-change steps link to their explanation page.
-- Progress is **read from the stats the lessons already keep**, so earlier practice counts. Goals: 3 tries and 80 % right per item (`drills.known`), a clean scale box, a tempo, or a finished run.
+- Progress is **read from the stats the lessons already keep**, so earlier practice counts. Goals: 3 tries and 80 % right in the last 5 per item (`trainer.known`), a clean scale box, a tempo, or a finished run.
 - Nothing is locked. "Ya me lo sé" skips a step and can be undone; those ids are the only new stored data (`trainer.json` → `path.known`).
 - Map: the next step with "Empezar" and "Ver la ruta". In a lesson opened from the route, a bar shows the count and offers "Siguiente paso" once done. The daily session replaces the bar.
 - Keys in the list: up/down, Intro starts, Esc or Retroceso back to the map.
+
+## After first use (user, 2026-12-16)
+- **Brushed strings counted as misses.** Anything over 0.004 RMS with a steady pitch was a note. Measured on the real signal: plucks peak at 0.08-0.2, handling noise between phrases at 0.02-0.055. `audio.NoteTracker` now wants an attack of at least 35 % of how hard the player usually plucks (learned from accepted notes, lowered 15 % by each rejected one, so a quieter preset is followed) that still rings at 30 % of its peak. Applies to every lesson that hears single notes; strum and rhythm hits (`struck`) are unchanged.
+- **Old misses never faded**: a note at 7 of 15 needed 25 right in a row. `known` now looks at the last 5 tries (`r` in each stat); stats from before use their totals until they have 3 new tries. The neck exercise asks the notes still to learn most.
+- **Goal reached = next step, by itself**: `PathView._check` ends the run, the bar says what comes next for 4 s ("Quedarme aquí", "Ir ya") and the next step opens, not started. Opening a finished step to review it never moves on; starting again or leaving the lesson cancels it.
 
 ## Invariant (tested for every step)
 Each step opens an exercise that really asks for the items it counts, and enough of them to finish it (`tests/test_path.py`).
 
 ## Pending with the guitar
 - [ ] The goals feel right: not finished too early, not stuck for days.
+- [ ] Brushing the strings is ignored and soft but real notes still count (`NoteTracker.LOUD`), also on a clean preset.
 - [ ] The order makes sense to the learner.

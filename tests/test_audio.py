@@ -89,6 +89,23 @@ class Events(unittest.TestCase):
         sig = np.concatenate((tone(52, 0.6, decay=6), gap, tone(52, 0.6, decay=6)))
         self.assertEqual([e[1][0] for e in run(sig)], [52, 52])
 
+    def test_brushed_strings_are_not_notes(self):
+        gap = RNG.normal(0, 0.001, SR // 4)
+        brush, pluck = lambda m: tone(m, 0.3, 0.03, 0.001, 6), lambda m: tone(m, 0.5, 0.15, decay=3)  # noqa: E731
+        sig = np.concatenate((gap, brush(57), gap, pluck(45), gap, brush(50), gap, brush(59), gap, pluck(52)))
+        self.assertEqual([e[1][0] for e in run(sig)], [45, 52])
+        thud = np.concatenate((gap, tone(57, 0.5, 0.15, decay=60)))  # loud but choked at once
+        self.assertEqual(run(thud), [])
+
+    def test_brush_just_before_the_pluck_does_not_hide_it(self):
+        sig = np.concatenate((RNG.normal(0, 0.001, SR // 4), tone(57, 0.06, 0.02, 0.001), tone(45, 0.6, 0.15, decay=3)))
+        self.assertEqual([e[1][0] for e in run(sig)], [45])
+
+    def test_a_quieter_preset_is_followed(self):
+        gap = RNG.normal(0, 0.0005, SR // 4)
+        sig = np.concatenate([x for _ in range(8) for x in (gap, tone(45, 0.5, 0.02, 0.0005, 3))])
+        self.assertGreaterEqual(len(run(sig)), 4)
+
 
 class Readout(unittest.TestCase):
     HOP = audio.HOP / SR

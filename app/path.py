@@ -3,7 +3,6 @@ the lessons already keep. Only the steps the learner marks as known are stored."
 from dataclasses import dataclass, field
 
 import chords
-import drills
 import scales as sc
 import trainer as tr
 
@@ -19,7 +18,7 @@ class Step:
     keys: tuple  # stats that count
     need: int
     opts: dict = field(default_factory=dict)
-    best: int = 0  # 0 = known (3 tries, 80 % right); n = a record of at least n; -1 = done once
+    best: int = 0  # 0 = `trainer.known`; n = a record of at least n; -1 = done once
     read: dict | None = None  # settings of the lesson's explanation page
 
 
@@ -92,7 +91,7 @@ def ready(step, data, key):
         b = data.get("scales", {}).get("box", {}).get(key, {})
         return b.get("bpm", 0) >= step.best if step.best else b.get("clean", 0) >= 1
     st = (data.get("pos", {}) if step.lesson == "neck" else data.get(step.lesson, {}).get("stat", {})).get(key, {})
-    return drills.known(st) if not step.best else st.get("hit", 0) >= 1 if step.best < 0 else st.get("best", 0) >= step.best
+    return tr.known(st) if not step.best else st.get("hit", 0) >= 1 if step.best < 0 else st.get("best", 0) >= step.best
 
 
 def count(step, data): return min(step.need, sum(ready(step, data, k) for k in step.keys))
