@@ -112,13 +112,27 @@ class NoteTracker:
         self.since += 1
         if self.cnt >= 3 and self.armed:
             if self.peak < self.LOUD * self.ref:
-                if not self.soft:  # once per attack: a quieter preset or a softer hand is followed after a few notes
-                    self.soft, self.ref = True, self.ref * 0.85
+                if not self.soft:  # once per attack
+                    self.soft = True
+                    self.quieter()
                 self.armed = self.since < 20
             elif rms >= self.RING * self.peak:
-                self.armed, self.ref = False, self.ref + 0.3 * (self.peak - self.ref)
+                self.armed = False
+                self.learn(self.peak)
                 return midi, cents, t, self.t_onset
         return None
+
+    def learn(self, peak): self.ref += 0.3 * (peak - self.ref)
+
+    def quieter(self): self.ref *= 0.85  # a quieter preset or a softer hand is followed after a few notes
+
+    def strum(self):
+        """Was the last attack a real strum, not a brush?"""
+        if self.peak < self.LOUD * self.ref:
+            self.quieter()
+            return False
+        self.learn(0.6 * self.peak)  # `ref` is about single notes; a chord is louder
+        return True
 
 
 class ReadoutFilter:
@@ -344,4 +358,5 @@ if QObject is not None:
                 self.chord_at = self.t + 0.25  # the look starts 80 ms after the attack; a new strum restarts the wait
             if self.chord_at is not None and self.t >= self.chord_at and len(self.tail) == CHORD_N:
                 at, self.chord_at = self.chord_at, None
-                self.chord.emit(strengths(self.tail), self.t - at + 0.25)
+                if self.tracker.strum():
+                    self.chord.emit(strengths(self.tail), self.t - at + 0.25)

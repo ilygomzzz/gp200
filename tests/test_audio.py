@@ -106,6 +106,16 @@ class Events(unittest.TestCase):
         sig = np.concatenate([x for _ in range(8) for x in (gap, tone(45, 0.5, 0.02, 0.0005, 3))])
         self.assertGreaterEqual(len(run(sig)), 4)
 
+    def test_a_brush_is_not_a_strum(self):
+        gap, out = RNG.normal(0, 0.001, SR // 4), []
+        ls = audio.Listener(check=False)
+        ls.want_chords = True
+        ls.chord.connect(lambda st, lag: out.append(st))
+        ls.feed(np.concatenate((gap, 0.1 * chord((45, 52, 57)), gap)))
+        self.assertEqual(len(out), 0)
+        ls.feed(np.concatenate((chord((45, 52, 57)), gap)))
+        self.assertEqual(len(out), 1)
+
 
 class Readout(unittest.TestCase):
     HOP = audio.HOP / SR

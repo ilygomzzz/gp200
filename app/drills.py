@@ -66,6 +66,7 @@ class Drill(QObject):
         self.stat, self.meta = self.data.setdefault("stat", {}), self.data.setdefault("meta", {})
         self.running = self.calibrating = False
         self.note = ""  # calibration / settings message shown while stopped
+        self.more = lambda: False  # True = keep asking past LEN (the route sets it: a step goes on until it is learnt)
         self.gen = 0
         self.tick = QTimer(self)
         self.tick.setInterval(200)
@@ -75,7 +76,7 @@ class Drill(QObject):
         self.metro.light.connect(lambda i: self.running and self._light(i))
 
     def _reset(self):
-        self.q, self.n, self.hits, self.wait, self.last = None, 0, 0, False, None
+        self.q, self.n, self.hits, self.wait, self.last, self.asked = None, 0, 0, False, None, {}
         self.fb, self.rings, self.offsets, self.lit, self.summary, self.onsets = {"kind": "", "text": ""}, [], [], -1, [], []
         self.t0 = self.beat_s = 0.0
 
@@ -134,9 +135,11 @@ class Drill(QObject):
         return round(100 * sum(tr.known(self.stat.get(k, {})) for k in u) / len(u)) if u else 0
 
     def draw(self, keys):
-        """Weighted draw: unseen, failed and slow keys first, then those not seen for a week; never the same twice in a row."""
-        pool, today = [k for k in keys if k != self.last] or list(keys), date.today()
-        self.last = self.rng.choices(pool, [tr.weight(st := self.stat.get(k)) + (1 if st and stale(st, today) else 0) for k in pool])[0]
+        """Weighted draw: unseen, failed and slow keys first, then those not seen for a week; what this run already asked comes up less and less, never twice in a row."""
+        todo = sorted((k for k in keys if not tr.known(self.stat.get(k, {}))), key=lambda k: k not in self.stat)  # a long list is learnt 8 at a time, started ones first
+        pool, today = [k for k in keys if k != self.last and k not in todo[8:]] or list(keys), date.today()
+        self.last = self.rng.choices(pool, [(tr.weight(st := self.stat.get(k)) + (1 if st and stale(st, today) else 0)) / 4 ** self.asked.get(k, 0) for k in pool])[0]
+        self.asked[self.last] = self.asked.get(self.last, 0) + 1
         return self.last
 
     def record(self, key, hit, ms=0, best=None):
@@ -198,7 +201,7 @@ class Drill(QObject):
 
     def ask(self):
         """Next question, or the end of the run."""
-        if self.n >= self.LEN:
+        if self.n >= self.LEN and not self.more():
             return self.finish()
         self.wait, self.rings = False, []
         self.q = {"t": self.clock(), "missed": False, **self.question()}

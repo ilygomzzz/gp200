@@ -1,4 +1,5 @@
 """spec 013: every step of the route opens an exercise that can really complete it."""
+import random
 import tempfile
 import unittest
 from pathlib import Path
@@ -102,12 +103,56 @@ class Route(unittest.TestCase):
             tv.t._next()
         self.assertEqual((r.leaving, tv.t.running, r.now["to"]), ("end", True, ""))
         r._tick()
-        self.assertEqual((r.leaving, tv.t.running, r.now["to"]), ("go", False, path.STEPS[1].title))
+        self.assertEqual((r.leaving, tv.t.running, r.now["to"]), ("go", False, f"¡Paso conseguido! Pasamos a: {path.STEPS[1].title}"))
         r._tick()
         self.assertEqual((r.now["id"], r.leaving, r.timer.isActive()), (path.STEPS[1].id, "", False))
         r.open(s.id)  # reviewing a finished step never throws you out
         tv.t.start()
         self.assertEqual(r.leaving, "")
+
+    def test_a_step_asks_until_it_is_learnt(self):
+        tv, r = app()
+        r.open("open")
+        d = tv.drills["chords"]
+        d.rng = random.Random(1)
+        d.start()
+        seen = []
+        while not r.leaving and len(seen) < 80:
+            seen.append(d.q["key"])
+            d.right("")
+            if not r.leaving:
+                d.ask()
+            self.assertTrue(d.running)
+        self.assertEqual(r.leaving, "end")
+        self.assertEqual(len(set(seen[:12])), 8)  # all eight soon, not the same few
+        self.assertLess(len(seen), 36)
+        r.open("open")  # review: a normal run of ten
+        d.start()
+        for _ in range(d.LEN):
+            d.right("")
+            d.ask()
+        self.assertFalse(d.running)
+        tv2, r2 = app()
+        r2.open("open")
+        tv2.drills["chords"].pick_opt("set", 1)  # something else than the step: normal runs too
+        self.assertFalse(r2._more())
+
+    def test_steps_in_parts_set_up_the_next_part(self):
+        tv, r = app()
+        r.open("penta5")
+        self.assertEqual(tv.scales.box, 1)
+        tv.t.data["scales"]["box"]["pmin:1"] = {"runs": 1, "clean": 1, "bpm": 0}
+        tv.scales.changed.emit()
+        self.assertEqual((r.leaving, r.now["to"]), ("go", "¡Conseguido! Ahora, otra caja"))
+        r._tick()
+        self.assertEqual((tv.scales.box, r.now["id"], r.leaving), (2, "penta5", ""))
+        r.open("swap")
+        d = tv.drills["chords"]
+        a = [c.key for c in d.pair]
+        d.stat[">".join(sorted(a))] = {"hit": 1, "miss": 0, "ms": 0, "last": "", "best": 31}
+        d.changed.emit()
+        r._tick()
+        self.assertNotEqual(sorted(c.key for c in d.pair), sorted(a))
 
     def test_the_move_can_be_stopped(self):
         for stop in (lambda tv, r: r.stay(), lambda tv, r: tv.t.start(), lambda tv, r: tv.back()):

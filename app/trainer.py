@@ -90,7 +90,7 @@ def known(st):
 def weight(st):
     n = (st.get("hit", 0) + st.get("miss", 0)) if st else 0
     if not n:
-        return 3.0  # unseen
+        return 6.0  # unseen
     w = 1 + 3 * st.get("miss", 0) / n if known(st) else 6  # what is still to learn comes up most
     return w + (1 if st.get("hit") and st.get("ms", 0) / st["hit"] > 3000 else 0)
 

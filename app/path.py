@@ -22,6 +22,12 @@ class Step:
     read: dict | None = None  # settings of the lesson's explanation page
 
 
+PARTS = {"scales": "otra caja", "chords": "otra pareja de acordes"}  # steps made of several separate runs: what the next run is
+
+
+def part(step): return PARTS.get(step.lesson) if step.lesson == "scales" or step.id == "swap" else None
+
+
 def _neck(strings, natural=True): return tuple(tr.key(s, f) for s, f in tr.positions(12, natural, strings))
 def _k(prefix, items): return tuple(f"{prefix}:{i}" for i in items)
 
@@ -122,3 +128,5 @@ def apply(step, model, opts=None):
     for name, i in opts.items():
         if name != "bpm":
             model.pick_opt(name, i)
+    if step.id == "swap":
+        model.act("pair")
